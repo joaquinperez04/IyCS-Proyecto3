@@ -93,7 +93,9 @@ test('HTTP y MySQL conservan catálogo, permisos, pertenencia e indicaciones al 
   }
   const [trainerCookie, otherCookie, studentCookie, adminCookie] = cookies;
   assert.equal((await call('exercises')).status, 401);
-  for (const cookie of [studentCookie, adminCookie]) assert.equal((await call('exercises', 'GET', cookie)).status, 403);
+  // US-018: el administrador también consulta el catálogo para gestionarlo.
+  assert.equal((await call('exercises', 'GET', studentCookie)).status, 403);
+  assert.equal((await call('exercises', 'GET', adminCookie)).status, 200);
   let response = await call('exercises?q=' + marker, 'GET', trainerCookie), page = await response.json();
   assert.equal(response.status, 200); assert.equal(page.total, 1); assert.equal(page.items[0].id, exercise.id); assert.equal('source' in page.items[0], false);
   assert.equal((await call('exercises?q=x&q=y', 'GET', trainerCookie)).status, 400);

@@ -10,6 +10,7 @@ import { parseStudentRoute, studentHref, type StudentRoute } from '../plans/stud
 import { isTrainerForm, parseTrainerRoute, trainerHref, type NavigateTrainer } from '../trainers/trainer-navigation.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { AppearanceSettings } from '../ui/AppearanceSettings.tsx';
+import { ExerciseCatalogPanel } from '../catalog/ExerciseCatalogPanel.tsx';
 import type { Theme } from '../ui/theme.ts';
 
 export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onThemeChange, onSignedOut }: {
@@ -36,7 +37,7 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
     [message, setMessage] = useState('');
   const [accountOpen, setAccountOpen] = useState(false);
   const account = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState<'home' | 'create-trainer'>('home');
+  const [view, setView] = useState<'home' | 'create-trainer' | 'catalog'>('home');
   const [canChooseTrainer, setCanChooseTrainer] = useState(false);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -196,6 +197,13 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
       setView('create-trainer');
     }
   };
+  const goCatalog = () => {
+    if (settings) {
+      navigate({ screen: 'home' });
+    }
+
+    setView('catalog');
+  };
   const goSettings = () => {
     setAccountOpen(false);
 
@@ -218,11 +226,22 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
         type="button"
         className="nav-item"
         disabled={busy}
-        aria-current={(student ? studentRoute.screen === 'trainers' : !home && !settings) ? 'page' : undefined}
+        aria-current={(student ? studentRoute.screen === 'trainers' : !home && !settings && view !== 'catalog') ? 'page' : undefined}
         onClick={goDestination}
       >
         <Icon name="users" />
         {destinationLabel}
+      </button>}
+    {user.role === 'admin' &&
+      <button
+        type="button"
+        className="nav-item"
+        disabled={busy}
+        aria-current={!settings && view === 'catalog' ? 'page' : undefined}
+        onClick={goCatalog}
+      >
+        <Icon name="edit" />
+        Catálogo
       </button>}
   </>;
 
@@ -314,10 +333,27 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
         {!trainer && !settings && user.role === 'admin' &&
           (view === 'create-trainer'
             ? <RegistrationForm accountType="trainer" />
-            : <>
-              <header className="page-head"><h1 id="page-title" tabIndex={-1}>Hola, {user.firstName}</h1></header>
-              <button className="primary" onClick={goDestination}>Crear entrenador</button>
-            </>)}
+            : view === 'catalog'
+              ? <ExerciseCatalogPanel onBusyChange={onBusyChange} />
+              : <>
+                <header className="page-head"><h1 id="page-title" tabIndex={-1}>Hola, {user.firstName}</h1></header>
+                <div className="home-links">
+                  <button className="routine-row" onClick={goDestination}>
+                    <span className="row-copy">
+                      <span className="row-title">Crear entrenador</span>
+                      <span className="row-meta">Alta de cuentas de entrenadores</span>
+                    </span>
+                    <Icon name="chevron" />
+                  </button>
+                  <button className="routine-row" onClick={goCatalog}>
+                    <span className="row-copy">
+                      <span className="row-title">Catálogo de ejercicios</span>
+                      <span className="row-meta">Alta, modificación y baja de ejercicios</span>
+                    </span>
+                    <Icon name="chevron" />
+                  </button>
+                </div>
+              </>)}
         {student && !settings && studentRoute.screen === 'history' &&
           <ProgramHistoryPanel
             title="Mi historial"
