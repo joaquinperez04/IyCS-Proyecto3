@@ -2,23 +2,47 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { randomUUID } = require('node:crypto');
 
+const clock = { today: () => '2027-06-15', now: () => new Date('2027-06-15T15:00:00Z') };
+/** Repositorio de programas en memoria con la transacción del plan. */
+function programsOf(read, planId = 3) {
+  return {
+    activations: [],
+    async withPlan(id, action) {
+      assert.equal(id, planId);
+      const rows = read();
+      return action({
+        programs: async () => rows.map((row) => ({ ...row })),
+        activate: async (programId) => { this.activations.push(programId); Object.assign(rows.find((row) => row.id === programId), { status: 'active' }); },
+      });
+    },
+  };
+}
+
 test('la consulta propia admite planificación incompleta y devuelve solo campos públicos', async () => {
   const { StudentPlanning } = await import('../dist/plans/application/student-planning.js');
   const plan = { id: 3, studentId: 2, name: 'Plan', objective: 'Objetivo' };
-  const program = { id: 4, planId: 3, name: 'Programa', startDate: '2028-01-01', endDate: '2028-02-01' };
-  const routine = { id: 5, programId: 4, name: 'Rutina', description: null };
-  let hasPlan = false, hasProgram = false, hasRoutine = false;
+  const program = { id: 4, planId: 3, name: 'Programa', startDate: '2027-06-01', endDate: '2027-07-01', status: 'active', finishedOn: null };
+  const routine = { id: 5, programId: 4, name: 'Rutina', description: null, position: 1, ready: true };
+  let hasPlan = false, rows = [], hasRoutine = false;
+  const programs = programsOf(() => { assert.ok(hasPlan); return rows; });
   const service = new StudentPlanning(
     { findByStudent: async id => { assert.equal(id, 2); return hasPlan ? [{ ...plan, deletedAt: null, private: 'no devolver' }] : []; } },
-    { findByPlan: async id => { assert.equal(id, 3); assert.ok(hasPlan); return hasProgram ? [{ ...program, private: 'no devolver' }] : []; } },
-    { findByProgram: async id => { assert.equal(id, 4); assert.ok(hasProgram); return hasRoutine ? [{ ...routine, private: 'no devolver' }] : []; } },
+    programs,
+    { findByProgram: async id => { assert.equal(id, 4); return hasRoutine ? [{ ...routine, private: 'no devolver' }] : []; } },
     { list: async () => { assert.fail('El resumen no consulta ejercicios'); } },
+    clock,
   );
   assert.deepEqual(await service.get(2), { plan: null, program: null, routines: [] });
   hasPlan = true;
   assert.deepEqual(await service.get(2), { plan, program: null, routines: [] });
-  hasProgram = true;
+  // Los inactivos futuros y los finalizados no forman parte de la planificación vigente del alumno.
+  rows = [{ ...program, id: 8, startDate: '2027-08-01', endDate: '2027-08-31', status: 'inactive' }, { ...program, id: 9, startDate: '2027-01-01', endDate: '2027-01-31', status: 'finished', finishedOn: '2027-02-01' }];
+  assert.deepEqual(await service.get(2), { plan, program: null, routines: [] });
+  assert.deepEqual(programs.activations, []);
+  // Un inactivo que ya está en fecha se activa al consultar.
+  rows.push({ ...program, status: 'inactive', private: 'no devolver' });
   assert.deepEqual(await service.get(2), { plan, program, routines: [] });
+  assert.deepEqual(programs.activations, [4]);
   hasRoutine = true;
   assert.deepEqual(await service.get(2), { plan, program, routines: [routine] });
 });
@@ -26,15 +50,16 @@ test('la consulta propia admite planificación incompleta y devuelve solo campos
 test('comprueba pertenencia antes de consultar indicaciones y distingue null de cero', async () => {
   const { StudentPlanning } = await import('../dist/plans/application/student-planning.js');
   const { TrainingRoutineNotFoundError } = await import('../dist/plans/domain/training-routine.js');
-  const routine = { id: 5, programId: 4, name: 'Rutina', description: 'Descripción' };
+  const routine = { id: 5, programId: 4, name: 'Rutina', description: 'Descripción', position: 1, ready: false };
   const exercise = { id: 6, name: 'Press', bodyPart: 'chest', equipment: 'barbell', target: 'pectorals', instructions: 'Instrucciones' };
-  const entry = { id: 7, routineId: 5, exerciseId: 6, setCount: 3, recommendedRepetitions: 8, recommendedWeightKg: null, restSeconds: 0, recommendedRir: null, exercise };
+  const entry = { id: 7, routineId: 5, exerciseId: 6, setCount: 3, measurementType: 'repetitions', recommendedRepetitions: 8, recommendedDurationSeconds: null, recommendedWeightKg: null, restSeconds: 0, recommendedRir: null, exercise };
   let reads = 0, available = true, entries = [];
   const service = new StudentPlanning(
     { findByStudent: async () => available ? [{ id: 3, studentId: 2, name: 'Plan', objective: 'Objetivo' }] : [] },
-    { findByPlan: async () => [{ id: 4, planId: 3, name: 'Programa', startDate: '2028-01-01', endDate: '2028-02-01' }] },
+    programsOf(() => [{ id: 4, planId: 3, name: 'Programa', startDate: '2027-06-01', endDate: '2027-07-01', status: 'active', finishedOn: null }]),
     { findByProgram: async () => [routine] },
     { list: async id => { assert.equal(id, 5); reads++; return entries; } },
+    clock,
   );
   await assert.rejects(service.getRoutine(2, 99), TrainingRoutineNotFoundError);
   assert.equal(reads, 0);
@@ -46,16 +71,45 @@ test('comprueba pertenencia antes de consultar indicaciones y distingue null de 
   assert.equal(reads, 2);
 });
 
+test('el historial propio delega en el repositorio con la identidad del alumno y oculta campos internos', async () => {
+  const { StudentPlanning } = await import('../dist/plans/application/student-planning.js');
+  const { TrainingProgramNotFoundError } = await import('../dist/plans/domain/training-routine.js');
+  const entry = { id: 4, planId: 3, name: 'Programa', startDate: '2027-01-01', endDate: '2027-01-31', status: 'finished', finishedOn: '2027-01-20', planName: 'Plan', deleted: false };
+  const calls = [];
+  const service = new StudentPlanning(
+    { findByStudent: async () => assert.fail('El historial no depende del plan actual') },
+    {
+      history: async (studentId) => { calls.push(['history', studentId]); return [{ ...entry, activatedAt: 'interno', studentId: 2 }]; },
+      historyRoutines: async (programId) => { calls.push(['routines', programId]); return []; },
+    },
+    {}, {}, clock,
+  );
+  assert.deepEqual(await service.history(2), [entry]);
+  assert.deepEqual(await service.historyProgram(2, 4), { program: entry, routines: [] });
+  await assert.rejects(service.historyProgram(2, 5), TrainingProgramNotFoundError);
+  assert.deepEqual(calls.filter(([name]) => name === 'routines'), [['routines', 4]]);
+  assert.ok(calls.filter(([name]) => name === 'history').every(([, id]) => id === 2));
+});
+
 test('presentación toma la identidad de la sesión, valida identificadores y oculta fallos internos', async () => {
   const { StudentPlanningController } = await import('../dist/plans/presentation/student-planning.controller.js');
   const { TrainingRoutineNotFoundError } = await import('../dist/plans/domain/training-routine.js');
   const calls = [];
-  const controller = new StudentPlanningController({ get: async (...args) => calls.push(args), getRoutine: async (...args) => calls.push(args) });
+  const record = async (...args) => calls.push(args);
+  const controller = new StudentPlanningController({ get: record, getRoutine: record, history: record, historyProgram: record });
   const request = { session: { userId: 2 }, query: { studentId: 99, routineId: 99 } };
   await controller.get(request);
   await controller.getRoutine('5', request);
-  assert.deepEqual(calls, [[2], [2, 5]]);
-  for (const id of ['0', '-1', '1.5', 'x', '4294967296', '9007199254740993']) assert.throws(() => controller.getRoutine(id, request), error => error.getStatus() === 400);
+  await controller.history(request);
+  await controller.historyProgram('6', request);
+  assert.deepEqual(calls, [[2], [2, 5], [2], [2, 6]]);
+  for (const id of ['0', '-1', '1.5', 'x', '4294967296', '9007199254740993']) {
+    assert.throws(() => controller.getRoutine(id, request), error => error.getStatus() === 400);
+    assert.throws(() => controller.historyProgram(id, request), error => error.getStatus() === 400);
+  }
+  const { TrainingProgramNotFoundError } = await import('../dist/plans/domain/training-routine.js');
+  const missing = new StudentPlanningController({ historyProgram: async () => { throw new TrainingProgramNotFoundError(); } });
+  await assert.rejects(missing.historyProgram('5', request), error => error.getStatus() === 404);
   let failure = new TrainingRoutineNotFoundError();
   const broken = new StudentPlanningController({ get: async () => { throw failure; }, getRoutine: async () => { throw failure; } });
   await assert.rejects(broken.getRoutine('5', request), error => error.getStatus() === 404);
@@ -72,7 +126,7 @@ test('HTTP y MySQL permiten consultar solo la planificación propia sin conceder
   const { UserSchema } = await import('../dist/users/infrastructure/typeorm-user.repository.js');
   const { TrainingPlanSchema } = await import('../dist/plans/infrastructure/typeorm-training-plan.repository.js');
   const { TrainingProgramSchema } = await import('../dist/plans/infrastructure/typeorm-training-program.repository.js');
-  const { TrainingRoutineSchema } = await import('../dist/plans/infrastructure/typeorm-training-routine.repository.js');
+  const { TrainingRoutineSchema, routine: storedRoutine } = await import('../dist/plans/infrastructure/typeorm-training-routine.repository.js');
   const { RoutineExerciseSchema } = await import('../dist/plans/infrastructure/typeorm-routine-exercise.repository.js');
   const { ExerciseSchema } = await import('../dist/plans/infrastructure/typeorm-exercise.repository.js');
   const { hashPassword } = await import('../dist/users/infrastructure/hash-password.js');
@@ -115,9 +169,14 @@ test('HTTP y MySQL permiten consultar solo la planificación propia sin conceder
   assert.equal((await call('me/planning/routines/1', studentCookie)).status, 404);
   const { deletedAt, ...plan } = await db.getRepository(TrainingPlanSchema).save({ studentId: student.id, name: 'Plan prueba', objective: 'Objetivo' }); plans.push(plan);
   assert.deepEqual(await (await call('me/planning', studentCookie)).json(), { plan, program: null, routines: [] });
-  const program = await db.getRepository(TrainingProgramSchema).save({ planId: plan.id, name: 'Programa futuro', startDate: '2028-01-01', endDate: '2028-02-01' }); programs.push(program);
+  const future = await db.getRepository(TrainingProgramSchema).save({ planId: plan.id, name: 'Programa futuro', startDate: '2098-01-01', endDate: '2098-02-01' }); programs.push(future);
+  // El alumno no ve los programas inactivos.
+  assert.deepEqual(await (await call('me/planning', studentCookie)).json(), { plan, program: null, routines: [] });
+  const saved = await db.getRepository(TrainingProgramSchema).save({ planId: plan.id, name: 'Programa vigente', startDate: '2026-01-01', endDate: '2097-12-31' }); programs.push(saved);
+  // Con la fecha de inicio cumplida, se activa al consultar.
+  const program = { id: saved.id, planId: plan.id, name: 'Programa vigente', startDate: '2026-01-01', endDate: '2097-12-31', status: 'active', finishedOn: null };
   assert.deepEqual(await (await call('me/planning', studentCookie)).json(), { plan, program, routines: [] });
-  routines.push(...await db.getRepository(TrainingRoutineSchema).save([{ programId: program.id, name: 'Rutina', description: 'Descripción' }, { programId: program.id, name: 'Rutina vacía', description: null }]));
+  routines.push(...(await db.getRepository(TrainingRoutineSchema).save([{ programId: program.id, name: 'Rutina', description: 'Descripción', position: 1, readyAt: new Date() }, { programId: program.id, name: 'Rutina vacía', description: null, position: 2, readyAt: null }])).map(storedRoutine));
   const [routine, emptyRoutine] = routines;
   assert.deepEqual(await (await call('me/planning', studentCookie)).json(), { plan, program, routines });
   assert.deepEqual(await (await call('me/planning/routines/' + emptyRoutine.id, studentCookie)).json(), { routine: emptyRoutine, exercises: [] });
@@ -126,16 +185,18 @@ test('HTTP y MySQL permiten consultar solo la planificación propia sin conceder
   const entries = await db.getRepository(RoutineExerciseSchema).save([
     { routineId: routine.id, exerciseId: exercise.id, setCount: 3, recommendedRepetitions: 8, recommendedWeightKg: null, restSeconds: null, recommendedRir: null },
     { routineId: routine.id, exerciseId: exercise.id, setCount: 2, recommendedRepetitions: 10, recommendedWeightKg: 0, restSeconds: 0, recommendedRir: 0 },
+    { routineId: routine.id, exerciseId: exercise.id, setCount: 3, measurementType: 'duration', recommendedRepetitions: null, recommendedDurationSeconds: 40, recommendedWeightKg: null, restSeconds: 20, recommendedRir: null },
   ]);
   const { source, sourceId, ...publicExercise } = exercise;
   response = await call('me/planning/routines/' + routine.id, studentCookie);
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { routine, exercises: entries.map(entry => ({ ...entry, exercise: publicExercise })) });
+  // El alumno ve el día, si la rutina está lista y la indicación por repeticiones o por duración.
+  assert.deepEqual(await response.json(), { routine, exercises: entries.map(entry => ({ measurementType: 'repetitions', recommendedDurationSeconds: null, ...entry, exercise: publicExercise })) });
   assert.deepEqual(await (await call('me/planning?studentId=' + student.id, otherCookie)).json(), { plan: null, program: null, routines: [] });
   assert.equal((await call('me/planning/routines/' + routine.id + '?studentId=' + student.id, otherCookie)).status, 404);
   const otherPlan = await db.getRepository(TrainingPlanSchema).save({ studentId: otherStudent.id, name: 'Plan ajeno', objective: 'Objetivo' }); plans.push(otherPlan);
   const otherProgram = await db.getRepository(TrainingProgramSchema).save({ planId: otherPlan.id, name: 'Programa ajeno', startDate: '2026-01-01', endDate: '2026-02-01' }); programs.push(otherProgram);
-  const otherRoutine = await db.getRepository(TrainingRoutineSchema).save({ programId: otherProgram.id, name: 'Rutina ajena', description: null }); routines.push(otherRoutine);
+  const otherRoutine = await db.getRepository(TrainingRoutineSchema).save({ programId: otherProgram.id, name: 'Rutina ajena', description: null, position: 1 }); routines.push(otherRoutine);
   assert.equal((await call('me/planning/routines/' + otherRoutine.id, studentCookie)).status, 404);
   for (const id of ['0', '-1', '1.5', 'texto', '4294967296']) assert.equal((await call('me/planning/routines/' + id, studentCookie)).status, 400);
   const trainerRoutes = [
@@ -149,8 +210,38 @@ test('HTTP y MySQL permiten consultar solo la planificación propia sin conceder
     [`students/${student.id}/plans/${plan.id}/programs/${program.id}/routines/${routine.id}/exercises/${entries[0].id}`, 'PUT', { setCount: 1, recommendedRepetitions: 1 }],
   ];
   for (const [path, method, body] of trainerRoutes) assert.equal((await call(path, studentCookie, method, body)).status, 403);
+  assert.deepEqual(await (await call('me/planning/history', studentCookie)).json(), []);
+  // Igual que al eliminar el plan desde la aplicación, sus programas quedan eliminados con él.
   await db.getRepository(TrainingPlanSchema).softDelete({ id: plan.id });
+  await db.query('UPDATE training_programs SET deleted_at = CURRENT_TIMESTAMP(3) WHERE plan_id = ? AND deleted_at IS NULL', [plan.id]);
   assert.deepEqual(await (await call('me/planning', studentCookie)).json(), { plan: null, program: null, routines: [] });
+  // El historial muestra el programa que llegó a usarse, como eliminado y con su contenido; el que nunca se activó no aparece.
+  response = await call('me/planning/history', studentCookie);
+  assert.equal(response.status, 200); assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await response.json(), [{ ...program, planName: 'Plan prueba', deleted: true }]);
+  const detail = await (await call('me/planning/history/' + program.id, studentCookie)).json();
+  assert.deepEqual(detail.program, { ...program, planName: 'Plan prueba', deleted: true });
+  assert.deepEqual(detail.routines.map((item) => [item.name, item.exercises.length]), [['Rutina', 3], ['Rutina vacía', 0]]);
+  for (const id of [future.id, otherProgram.id]) assert.equal((await call('me/planning/history/' + id, studentCookie)).status, 404);
+  for (const cookie of [trainerCookie, adminCookie]) assert.equal((await call('me/planning/history', cookie)).status, 403);
+  for (const id of ['0', 'x', '4294967296']) assert.equal((await call('me/planning/history/' + id, studentCookie)).status, 400);
+
+  // Con un plan nuevo que solo tiene un programa finalizado y uno inactivo futuro, no hay programa activo.
+  const newPlan = await db.getRepository(TrainingPlanSchema).save({ studentId: student.id, name: 'Plan nuevo', objective: 'Objetivo' }); plans.push(newPlan);
+  const { insertId: finishedId } = await db.query("INSERT INTO training_programs (plan_id, name, start_date, end_date, status, activated_at, finished_at, finished_on) VALUES (?, 'Terminado', '2026-01-01', '2026-02-28', 'finished', NOW(3), NOW(3), '2026-02-20')", [newPlan.id]);
+  const { insertId: laterId } = await db.query("INSERT INTO training_programs (plan_id, name, start_date, end_date) VALUES (?, 'Más adelante', '2098-03-01', '2098-03-31')", [newPlan.id]);
+  programs.push({ id: finishedId }, { id: laterId });
+  const { deletedAt: _, ...publicNewPlan } = newPlan;
+  assert.deepEqual(await (await call('me/planning', studentCookie)).json(), { plan: publicNewPlan, program: null, routines: [] });
+  assert.equal((await db.query('SELECT status FROM training_programs WHERE id = ?', [laterId]))[0].status, 'inactive');
+  const finishedEntry = { id: finishedId, planId: newPlan.id, name: 'Terminado', startDate: '2026-01-01', endDate: '2026-02-28', status: 'finished', finishedOn: '2026-02-20', planName: 'Plan nuevo', deleted: false };
+  response = await call('me/planning/history', studentCookie);
+  assert.deepEqual((await response.json()).sort((a, b) => a.id - b.id), [{ ...program, planName: 'Plan prueba', deleted: true }, finishedEntry].sort((a, b) => a.id - b.id));
+  assert.deepEqual(await (await call('me/planning/history/' + finishedId, studentCookie)).json(), { program: finishedEntry, routines: [] });
+  assert.equal((await call('me/planning/history/' + laterId, studentCookie)).status, 404);
+  // Otro alumno no ve ni puede abrir el historial ajeno.
+  assert.deepEqual(await (await call('me/planning/history?studentId=' + student.id, otherCookie)).json(), []);
+  for (const id of [program.id, finishedId]) assert.equal((await call('me/planning/history/' + id, otherCookie)).status, 404);
   assert.equal((await call('me/planning/routines/' + routine.id, studentCookie)).status, 404);
-  assert.equal(await db.getRepository(RoutineExerciseSchema).countBy({ routineId: routine.id }), 2);
+  assert.equal(await db.getRepository(RoutineExerciseSchema).countBy({ routineId: routine.id }), 3);
 });

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createTrainingRoutine, updateTrainingRoutine, getTrainingRoutines, getTrainingRoutineFieldErrors } from '../src/plans/training-routines.ts';
+import { createTrainingRoutine, updateTrainingRoutine, getTrainingRoutines, getTrainingRoutineFieldErrors, markTrainingRoutineReady, deleteTrainingRoutine, routineDay } from '../src/plans/training-routines.ts';
 
-const saved = { id: 5, programId: 4, name: 'Push / libre', description: null };
+const saved = { id: 5, programId: 4, name: 'Push / libre', description: null, position: 1, ready: false };
 
 test('valida nombre obligatorio y descripción opcional con límites Unicode antes de enviar', async (t) => {
   for (const description of [undefined, null, '', '  ']) assert.deepEqual(getTrainingRoutineFieldErrors({ name: 'Push / libre', description }), {});
@@ -17,7 +17,7 @@ test('valida nombre obligatorio y descripción opcional con límites Unicode ant
 });
 
 test('consulta varias rutinas con la sesión y acepta una lista vacía', async (t) => {
-  const list = [saved, { ...saved, id: 6, name: 'Otro nombre', description: 'Descripción libre' }];
+  const list = [saved, { ...saved, id: 6, name: 'Otro nombre', description: 'Descripción libre', position: 2, ready: true }];
   const mock = t.mock.method(globalThis, 'fetch', async () => Response.json(list));
   assert.deepEqual(await getTrainingRoutines(1, 2, 4, t.signal), list);
   const [url, options] = mock.mock.calls[0].arguments;
@@ -35,14 +35,15 @@ test('crear envía solo nombre y descripción y exige confirmar programa y datos
   const withDescription = { ...saved, description: 'Texto\nlibre' };
   t.mock.method(globalThis, 'fetch', async () => Response.json(withDescription, { status: 201 }));
   assert.deepEqual(await createTrainingRoutine(1, 2, 4, { name: saved.name, description: ' Texto\nlibre ' }, t.signal), withDescription);
-  for (const body of [{ ...saved, programId: 9 }, { ...saved, name: 'Otro' }, { ...saved, description: 'Otro' }]) {
+  for (const body of [{ ...saved, programId: 9 }, { ...saved, name: 'Otro' }, { ...saved, description: 'Otro' }, { ...saved, ready: true }]) {
     t.mock.method(globalThis, 'fetch', async () => Response.json(body, { status: 201 }));
     await assert.rejects(createTrainingRoutine(1, 2, 4, { name: saved.name }, t.signal), /no es válida/);
   }
 });
 
 test('rechaza respuestas incompletas, de otro programa o con datos privados', async (t) => {
-  for (const body of [null, {}, [{}], [{ ...saved, id: '5' }], [{ ...saved, programId: 9 }], [{ ...saved, name: '' }], [{ ...saved, description: false }], [{ ...saved, description: 'x'.repeat(5001) }], ...['email', 'passwordHash', 'trainerId', 'dayNumber'].map((field) => [{ ...saved, [field]: 1 }])]) {
+  for (const body of [null, {}, [{}], [{ ...saved, id: '5' }], [{ ...saved, programId: 9 }], [{ ...saved, name: '' }], [{ ...saved, description: false }], [{ ...saved, description: 'x'.repeat(5001) }], ...['email', 'passwordHash', 'trainerId', 'dayNumber'].map((field) => [{ ...saved, [field]: 1 }]),
+    [{ ...saved, position: 0 }], [{ ...saved, position: 1.5 }], [{ ...saved, position: '1' }], [{ ...saved, ready: 'true' }], [{ ...saved, ready: undefined }], [{ ...saved, position: 2 }], [saved, { ...saved, id: 6 }]]) {
     t.mock.method(globalThis, 'fetch', async () => Response.json(body)); await assert.rejects(getTrainingRoutines(1, 2, 4, t.signal), /no es válida/);
   }
 });
@@ -62,7 +63,7 @@ test('editar usa PUT sobre la rutina concreta y exige identidad, campos y estado
   t.mock.method(globalThis, 'fetch', async () => Response.json(edited, { status: 201 }));
   await assert.rejects(updateTrainingRoutine(1, 2, 4, 5, edited, t.signal), /no es válida/);
   t.mock.method(globalThis, 'fetch', async () => { throw new TypeError('Sin red'); });
-  await assert.rejects(updateTrainingRoutine(1, 2, 4, 5, edited, t.signal), /No se pudo confirmar la modificación/);
+  await assert.rejects(updateTrainingRoutine(1, 2, 4, 5, edited, t.signal), /No se pudo confirmar el resultado/);
 });
 
 test('distingue permisos y errores sin exponer detalles ni confirmar escrituras inciertas', async (t) => {
@@ -75,4 +76,46 @@ test('distingue permisos y errores sin exponer detalles ni confirmar escrituras 
   t.mock.method(globalThis, 'fetch', async () => { throw new TypeError('Sin red'); });
   await assert.rejects(createTrainingRoutine(1, 2, 4, { name: saved.name }, t.signal), /No se pudo confirmar/);
   await assert.rejects(getTrainingRoutines(1, 2, 4, t.signal), /Revisá la conexión/);
+});
+
+test('muestra el día de cada rutina según su posición', () => {
+  assert.equal(routineDay(saved), 'Día 1');
+  assert.equal(routineDay({ position: 12 }), 'Día 12');
+});
+
+test('marcar como lista usa POST sin cuerpo y exige recibir la misma rutina lista', async (t) => {
+  const ready = { ...saved, ready: true };
+  const mock = t.mock.method(globalThis, 'fetch', async () => Response.json(ready));
+  assert.deepEqual(await markTrainingRoutineReady(1, 2, 4, 5, t.signal), ready);
+  const [url, options] = mock.mock.calls[0].arguments;
+  assert.equal(url, 'http://127.0.0.1:3000/users/students/1/plans/2/programs/4/routines/5/ready');
+  assert.equal(options.method, 'POST'); assert.equal(options.credentials, 'include'); assert.equal(options.body, undefined);
+  for (const body of [saved, { ...ready, id: 9 }, { ...ready, programId: 9 }]) {
+    t.mock.method(globalThis, 'fetch', async () => Response.json(body));
+    await assert.rejects(markTrainingRoutineReady(1, 2, 4, 5, t.signal), /no es válida/);
+  }
+  // Una rutina sin ejercicios no puede quedar lista: se muestra el motivo que da el servidor.
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ message: 'Agregá al menos un ejercicio para marcar la rutina como lista.' }, { status: 409 }));
+  await assert.rejects(markTrainingRoutineReady(1, 2, 4, 5, t.signal), (error) => error.status === 409 && error.message === 'Agregá al menos un ejercicio para marcar la rutina como lista.');
+  t.mock.method(globalThis, 'fetch', async () => new Response('', { status: 409 }));
+  await assert.rejects(markTrainingRoutineReady(1, 2, 4, 5, t.signal), /solo lectura/);
+  const blocked = t.mock.method(globalThis, 'fetch', async () => { throw new Error('No debería enviar'); });
+  await assert.rejects(markTrainingRoutineReady(1, 2, 4, 0, t.signal), /rutina válida/);
+  assert.equal(blocked.mock.callCount(), 0);
+});
+
+test('eliminar usa DELETE sobre la rutina concreta y solo confirma con 204', async (t) => {
+  const mock = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 204 }));
+  assert.equal(await deleteTrainingRoutine(1, 2, 4, 5, t.signal), undefined);
+  const [url, options] = mock.mock.calls[0].arguments;
+  assert.equal(url, 'http://127.0.0.1:3000/users/students/1/plans/2/programs/4/routines/5');
+  assert.equal(options.method, 'DELETE'); assert.equal(options.body, undefined);
+  t.mock.method(globalThis, 'fetch', async () => Response.json({}));
+  await assert.rejects(deleteTrainingRoutine(1, 2, 4, 5, t.signal), /no es válida/);
+  for (const [status, message] of [[404, /ya no está disponible/], [409, /solo lectura/]]) {
+    t.mock.method(globalThis, 'fetch', async () => new Response('', { status }));
+    await assert.rejects(deleteTrainingRoutine(1, 2, 4, 5, t.signal), (error) => error.status === status && message.test(error.message));
+  }
+  t.mock.method(globalThis, 'fetch', async () => { throw new TypeError('Sin red'); });
+  await assert.rejects(deleteTrainingRoutine(1, 2, 4, 5, t.signal), /No se pudo confirmar/);
 });

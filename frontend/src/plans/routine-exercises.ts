@@ -30,9 +30,14 @@ export interface RoutineContext {
   routineId: number;
 }
 
+/** Un ejercicio se prescribe por repeticiones o por duración (en segundos), nunca por ambas. */
+export type MeasurementType = 'repetitions' | 'duration';
+
 export interface RoutineExerciseInput {
   setCount: number;
-  recommendedRepetitions: number;
+  measurementType: MeasurementType;
+  recommendedRepetitions: number | null;
+  recommendedDurationSeconds: number | null;
   recommendedWeightKg: number | null;
   restSeconds: number | null;
   recommendedRir?: number | null;
@@ -62,14 +67,22 @@ export class RoutineExerciseError extends Error {
 export function getRoutineExerciseFieldErrors(input: RoutineExerciseInput): RoutineExerciseFieldErrors {
   const errors: RoutineExerciseFieldErrors = {};
 
-  for (const key of ['setCount', 'recommendedRepetitions'] as const) {
-    const value = input[key];
+  const count = (value: number | null) => value !== null && Number.isInteger(value) && value >= 1 && value <= 65535;
 
-    if (!Number.isInteger(value) || value < 1) {
-      errors[key] = 'Ingresá una cantidad entera mayor que cero.';
-    } else if (value > 65535) {
-      errors[key] = 'Revisá la cantidad de ' + (key === 'setCount' ? 'series.' : 'repeticiones.');
-    }
+  if (!Number.isInteger(input.setCount) || input.setCount < 1) {
+    errors.setCount = 'Ingresá una cantidad entera mayor que cero.';
+  } else if (input.setCount > 65535) {
+    errors.setCount = 'Revisá la cantidad de series.';
+  }
+
+  if (input.measurementType === 'repetitions') {
+    if (!count(input.recommendedRepetitions)) errors.recommendedRepetitions = 'Ingresá una cantidad entera mayor que cero.';
+    if (input.recommendedDurationSeconds !== null) errors.recommendedDurationSeconds = 'Un ejercicio por repeticiones no lleva duración.';
+  } else if (input.measurementType === 'duration') {
+    if (!count(input.recommendedDurationSeconds)) errors.recommendedDurationSeconds = 'Ingresá una duración mayor que cero.';
+    if (input.recommendedRepetitions !== null) errors.recommendedRepetitions = 'Un ejercicio por duración no lleva repeticiones.';
+  } else {
+    errors.measurementType = 'Elegí repeticiones o duración.';
   }
 
   const weight = input.recommendedWeightKg;
@@ -118,8 +131,8 @@ export function isExercise(value: unknown): value is Exercise {
 
 export function isRoutineExercise(value: unknown, routineId: number): value is RoutineExercise {
   if (!isRecordWithKeys(value, [
-    'id', 'routineId', 'exerciseId', 'exercise', 'setCount',
-    'recommendedRepetitions', 'recommendedWeightKg', 'restSeconds', 'recommendedRir',
+    'id', 'routineId', 'exerciseId', 'exercise', 'setCount', 'measurementType',
+    'recommendedRepetitions', 'recommendedDurationSeconds', 'recommendedWeightKg', 'restSeconds', 'recommendedRir',
   ])) {
     return false;
   }
@@ -129,7 +142,9 @@ export function isRoutineExercise(value: unknown, routineId: number): value is R
     !isExercise(value.exercise) ||
     value.exerciseId !== value.exercise.id ||
     typeof value.setCount !== 'number' ||
-    typeof value.recommendedRepetitions !== 'number' ||
+    (value.measurementType !== 'repetitions' && value.measurementType !== 'duration') ||
+    (value.recommendedRepetitions !== null && typeof value.recommendedRepetitions !== 'number') ||
+    (value.recommendedDurationSeconds !== null && typeof value.recommendedDurationSeconds !== 'number') ||
     (value.recommendedWeightKg !== null && typeof value.recommendedWeightKg !== 'number') ||
     (value.restSeconds !== null && typeof value.restSeconds !== 'number') ||
     (value.recommendedRir !== null && typeof value.recommendedRir !== 'number')
@@ -139,7 +154,9 @@ export function isRoutineExercise(value: unknown, routineId: number): value is R
 
   return Object.keys(getRoutineExerciseFieldErrors({
     setCount: value.setCount,
-    recommendedRepetitions: value.recommendedRepetitions,
+    measurementType: value.measurementType,
+    recommendedRepetitions: value.recommendedRepetitions as number | null,
+    recommendedDurationSeconds: value.recommendedDurationSeconds as number | null,
     recommendedWeightKg: value.recommendedWeightKg,
     restSeconds: value.restSeconds,
     recommendedRir: value.recommendedRir,
@@ -202,6 +219,9 @@ async function request(
         break;
       case 404:
         message = 'La rutina o el ejercicio ya no está disponible.';
+        break;
+      case 409:
+        message = 'El programa está finalizado: sus ejercicios son de solo lectura.';
         break;
     }
 
@@ -268,11 +288,13 @@ export async function saveRoutineExercise(
     throw new RoutineExerciseError('Revisá las indicaciones del ejercicio.');
   }
 
-  const { setCount, recommendedRepetitions, recommendedWeightKg, restSeconds, recommendedRir } = input;
+  const { setCount, measurementType, recommendedRepetitions, recommendedDurationSeconds, recommendedWeightKg, restSeconds, recommendedRir } = input;
   // Omitir RIR conserva el valor anterior; enviarlo como null lo borra.
   const details = {
     setCount,
+    measurementType,
     recommendedRepetitions,
+    recommendedDurationSeconds,
     recommendedWeightKg,
     restSeconds,
     ...(recommendedRir !== undefined ? { recommendedRir } : {}),
@@ -295,8 +317,29 @@ export async function saveRoutineExercise(
   return value;
 }
 
+/** Quita el ejercicio de la rutina; si era el último, el servidor informa que la rutina ya no está lista. */
+export async function removeRoutineExercise(context: RoutineContext, entryId: number, signal: AbortSignal): Promise<{ noLongerReady: boolean; message: string | null }> {
+  if (!isId(entryId)) {
+    throw new RoutineExerciseError('Seleccioná un ejercicio válido.');
+  }
+
+  const value = await request(routinePath(context) + '/' + entryId, signal, 'DELETE');
+
+  if (!isRecordWithKeys(value, ['noLongerReady', 'message']) || typeof value.noLongerReady !== 'boolean' ||
+    (value.noLongerReady ? typeof value.message !== 'string' || value.message.length > 300 : value.message !== null)) {
+    invalid(true);
+  }
+
+  return value as { noLongerReady: boolean; message: string | null };
+}
+
+export function formatDuration(seconds: number): string {
+  return seconds < 60 ? seconds + ' s' : formatRestTime(seconds) + ' min';
+}
+
 export function routineExerciseSummary(entry: RoutineExerciseInput): string {
-  return `${entry.setCount} × ${entry.recommendedRepetitions}` +
+  const amount = entry.measurementType === 'duration' ? formatDuration(entry.recommendedDurationSeconds ?? 0) : String(entry.recommendedRepetitions);
+  return `${entry.setCount} × ${amount}` +
     (entry.recommendedWeightKg === null
       ? ''
       : ` · ${new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 }).format(entry.recommendedWeightKg)} kg`);

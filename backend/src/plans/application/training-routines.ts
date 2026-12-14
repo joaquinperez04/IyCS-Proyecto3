@@ -1,9 +1,9 @@
 import { TrainingPrograms } from './training-programs.js';
-import { createTrainingRoutine, TrainingProgramNotFoundError, TrainingRoutineNotFoundError, type TrainingRoutineInput } from '../domain/training-routine.js';
+import { assertCanBeReady, validateTrainingRoutine, TrainingProgramNotFoundError, TrainingRoutineNotFoundError, type TrainingRoutineInput } from '../domain/training-routine.js';
 import { TrainingRoutineRepository, type SavedTrainingRoutine } from '../domain/training-routine.repository.js';
 
-function publicRoutine({ id, programId, name, description }: SavedTrainingRoutine): SavedTrainingRoutine {
-  return { id, programId, name, description };
+export function publicRoutine({ id, programId, name, description, position, ready }: SavedTrainingRoutine): SavedTrainingRoutine {
+  return { id, programId, name, description, position, ready };
 }
 
 export class TrainingRoutines {
@@ -16,15 +16,26 @@ export class TrainingRoutines {
 
   async create(trainerId: number, studentId: number, planId: number, programId: number, input: TrainingRoutineInput): Promise<SavedTrainingRoutine> {
     await this.authorize(trainerId, studentId, planId, programId);
-    return publicRoutine(await this.routines.save(createTrainingRoutine(programId, input)));
+    return publicRoutine(await this.routines.create(programId, validateTrainingRoutine(input)));
   }
 
   async update(trainerId: number, studentId: number, planId: number, programId: number, id: number, input: TrainingRoutineInput): Promise<SavedTrainingRoutine> {
     await this.authorize(trainerId, studentId, planId, programId);
-    const { name, description } = createTrainingRoutine(programId, input);
-    const saved = await this.routines.update(id, programId, { name, description });
+    const saved = await this.routines.update(id, programId, validateTrainingRoutine(input));
     if (!saved) throw new TrainingRoutineNotFoundError();
     return publicRoutine(saved);
+  }
+
+  async markReady(trainerId: number, studentId: number, planId: number, programId: number, id: number): Promise<SavedTrainingRoutine> {
+    await this.authorize(trainerId, studentId, planId, programId);
+    const saved = await this.routines.markReady(id, programId, assertCanBeReady);
+    if (!saved) throw new TrainingRoutineNotFoundError();
+    return publicRoutine(saved);
+  }
+
+  async remove(trainerId: number, studentId: number, planId: number, programId: number, id: number): Promise<void> {
+    await this.authorize(trainerId, studentId, planId, programId);
+    if (!await this.routines.remove(id, programId)) throw new TrainingRoutineNotFoundError();
   }
 
   private async authorize(trainerId: number, studentId: number, planId: number, programId: number): Promise<void> {

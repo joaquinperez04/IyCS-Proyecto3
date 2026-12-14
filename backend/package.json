@@ -15,7 +15,7 @@
     "db:import-exercises": "npm run build && node dist/infrastructure/database/import-exercises.js",
     "db:seed": "npm run build && node dist/infrastructure/database/seed.js",
     "db:setup": "npm run build && node dist/infrastructure/database/migrate.js && node dist/infrastructure/database/import-exercises.js && node dist/infrastructure/database/seed.js",
-    "test": "npm run build && node --test test/*.test.cjs"
+    "test": "npm run build && node --test --test-concurrency=1 test/*.test.cjs"
   },
   "dependencies": {
     "@nestjs/common": "12.2.0",

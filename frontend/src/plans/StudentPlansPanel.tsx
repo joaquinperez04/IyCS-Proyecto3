@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { AssignedStudent } from '../trainers/assigned-students.ts';
 import type { TrainerRoute, NavigateTrainer } from '../trainers/trainer-navigation.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { createTrainingPlan, updateTrainingPlan, deleteTrainingPlan, getTrainingPlans, getTrainingPlanFieldErrors, type TrainingPlan, type TrainingPlanFieldErrors } from './training-plans.ts';
 import { TrainingProgramPanel } from './TrainingProgramPanel.tsx';
+import { ProgramHistoryPanel } from './ProgramHistoryPanel.tsx';
+import { getProgramHistory, getProgramHistoryDetail } from './training-programs.ts';
 
 export function StudentPlansPanel({ student, route, onNavigate, onBusyChange }: {
   student: AssignedStudent;
@@ -88,6 +90,8 @@ export function StudentPlansPanel({ student, route, onNavigate, onBusyChange }: 
   }, [route.screen, plans]);
 
   const back = () => onNavigate({ screen: 'student', studentId: student.id });
+  const loadHistory = useCallback((signal: AbortSignal) => getProgramHistory(student.id, signal), [student.id]);
+  const loadHistoryDetail = useCallback((programId: number, signal: AbortSignal) => getProgramHistoryDetail(student.id, programId, signal), [student.id]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -182,6 +186,20 @@ export function StudentPlansPanel({ student, route, onNavigate, onBusyChange }: 
     overview = route.screen === 'student';
   const studentName = student.firstName + ' ' + student.lastName;
 
+  // El historial no depende del plan actual: incluye programas de planes eliminados.
+  if (route.screen === 'history') {
+    return <ProgramHistoryPanel
+      title="Historial de programas"
+      context={studentName}
+      programId={route.programId}
+      loadList={loadHistory}
+      loadDetail={loadHistoryDetail}
+      onOpen={programId => onNavigate({ screen: 'history', studentId: student.id, programId })}
+      onBack={() => onNavigate(route.programId === undefined ? { screen: 'student', studentId: student.id } : { screen: 'history', studentId: student.id })}
+      backLabel={route.programId === undefined ? studentName : 'Historial'}
+    />;
+  }
+
   return <section aria-busy={saving}>
     {(overview || form || deleting || !plan) &&
       <>
@@ -199,6 +217,8 @@ export function StudentPlansPanel({ student, route, onNavigate, onBusyChange }: 
             <h1 id="page-title" tabIndex={-1}>{form ? editingId === null ? 'Crear plan' : 'Editar plan' : deleting ? 'Eliminar plan' : studentName}</h1>
             {(form || deleting) && <p className="context">{studentName}</p>}
           </div>
+          {overview &&
+            <button type="button" className="secondary" onClick={() => onNavigate({ screen: 'history', studentId: student.id })}>Historial</button>}
         </header>
       </>}
     {loading && plans === null && <p role="status" className="notice muted">Consultando plan…</p>}
@@ -300,7 +320,7 @@ export function StudentPlansPanel({ student, route, onNavigate, onBusyChange }: 
     {deleting &&
       <div className="edit-form">
         <h2>¿Eliminar {plan?.name ?? 'este plan'}?</h2>
-        <p className="notice muted">Dejará de estar disponible para entrenar. Su registro se conservará para el historial.</p>
+        <p className="notice muted">Se eliminarán el plan y todos sus programas, incluido el activo, sin finalizarlos. Los programas que llegaron a usarse quedarán en el historial del alumno y podrás asignarle un plan nuevo.</p>
         <div className="form-actions">
           <button type="button" className="secondary" disabled={saving} onClick={back}>Cancelar</button>
           <button

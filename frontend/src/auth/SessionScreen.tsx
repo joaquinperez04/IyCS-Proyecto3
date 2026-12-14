@@ -4,6 +4,8 @@ import { RegistrationForm } from '../registration/RegistrationForm.tsx';
 import { StudentTrainerPanel } from '../trainers/StudentTrainerPanel.tsx';
 import { TrainerStudentsPanel } from '../trainers/TrainerStudentsPanel.tsx';
 import { StudentPlanningPanel } from '../plans/StudentPlanningPanel.tsx';
+import { ProgramHistoryPanel } from '../plans/ProgramHistoryPanel.tsx';
+import { getStudentHistory, getStudentHistoryDetail } from '../plans/student-planning.ts';
 import { parseStudentRoute, studentHref, type StudentRoute } from '../plans/student-navigation.ts';
 import { isTrainerForm, parseTrainerRoute, trainerHref, type NavigateTrainer } from '../trainers/trainer-navigation.ts';
 import { Icon } from '../ui/Icon.tsx';
@@ -92,6 +94,7 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
   }, [user.role]);
   const student = user.role === 'student';
   const studentRoutineId = studentRoute.screen === 'routine' ? studentRoute.routineId : undefined;
+  const studentHistoryId = studentRoute.screen === 'history' ? studentRoute.programId : undefined;
   const pageScreen = student ? studentRoute.screen : route.screen === 'catalog' || route.screen === 'exercise' ? 'routine' : route.screen;
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -104,7 +107,7 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
     });
 
     return () => cancelAnimationFrame(frame);
-  }, [pageScreen, route.studentId, route.routineId, studentRoutineId, student, view]);
+  }, [pageScreen, route.studentId, route.programId, route.routineId, studentRoutineId, studentHistoryId, student, view]);
   useEffect(() => {
     if (!accountOpen) {
       return;
@@ -207,7 +210,7 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
       type="button"
       className="nav-item"
       disabled={busy}
-      aria-current={home ? 'page' : student && studentRoute.screen === 'routine' ? 'true' : undefined}
+      aria-current={home ? 'page' : student && (studentRoute.screen === 'routine' || studentRoute.screen === 'history') ? 'true' : undefined}
       onClick={goHome}
     ><Icon name="home" />Inicio</button>
     {(!student || canChooseTrainer) &&
@@ -315,7 +318,18 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
               <header className="page-head"><h1 id="page-title" tabIndex={-1}>Hola, {user.firstName}</h1></header>
               <button className="primary" onClick={goDestination}>Crear entrenador</button>
             </>)}
-        {student && !settings &&
+        {student && !settings && studentRoute.screen === 'history' &&
+          <ProgramHistoryPanel
+            title="Mi historial"
+            context={user.firstName + ' ' + user.lastName}
+            programId={studentHistoryId}
+            loadList={getStudentHistory}
+            loadDetail={getStudentHistoryDetail}
+            onOpen={programId => navigateStudent({ screen: 'history', programId })}
+            onBack={() => navigateStudent(studentHistoryId === undefined ? { screen: 'home' } : { screen: 'history' })}
+            backLabel={studentHistoryId === undefined ? 'Mi plan' : 'Mi historial'}
+          />}
+        {student && !settings && studentRoute.screen !== 'history' &&
           <>
             {studentRoute.screen !== 'routine' &&
               <header className="page-head"><h1 id="page-title" tabIndex={-1}>{home ? 'Hola, ' + user.firstName : 'Entrenadores'}</h1></header>}
@@ -325,6 +339,7 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
                 studentId={user.id}
                 routineId={studentRoutineId}
                 onOpenRoutine={id => navigateStudent({ screen: 'routine', routineId: id })}
+                onOpenHistory={() => navigateStudent({ screen: 'history' })}
                 onBack={goHome}
               />}
             {studentRoute.screen !== 'routine' &&

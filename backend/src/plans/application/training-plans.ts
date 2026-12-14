@@ -36,6 +36,11 @@ export class TrainingPlans {
     if (!await this.plans.remove(id, studentId)) throw new TrainingPlanNotFoundError();
   }
 
+  /** Permite consultar el historial del alumno solo mientras la vinculación esté activa. */
+  authorizeStudent(trainerId: number, studentId: number): Promise<void> {
+    return this.authorize(trainerId, studentId);
+  }
+
   private async authorize(trainerId: number, studentId: number): Promise<void> {
     const assignment = await this.assignments.findAssignment(studentId);
     if (assignment?.trainerId !== trainerId) throw new PlanAccessError('No tenés permiso para acceder a los planes de este alumno.');

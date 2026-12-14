@@ -62,7 +62,7 @@ export class TrainerRequestsController {
 
   @Delete(':id')
   @HttpCode(204)
-  @RequireRole(['student', 'trainer'])
+  @RequireRole('student')
   cancel(@Param('id') rawId: string, @Req() request: Request) {
     const id = positiveId(rawId);
     return this.run(() => this.requests.respond(id, request.session.userId!, 'cancelled'));

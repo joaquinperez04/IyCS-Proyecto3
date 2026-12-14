@@ -38,8 +38,18 @@ export class TypeOrmTrainingPlanRepository extends TrainingPlanRepository {
     return result.affected ? { id, studentId, ...details } : null;
   }
 
-  async remove(id: number, studentId: number): Promise<boolean> {
-    const result = await this.dataSource.getRepository(TrainingPlanSchema).softDelete({ id, studentId, deletedAt: IsNull() });
-    return Boolean(result.affected);
+  /**
+   * Elimina lógicamente el plan y, en la misma transacción, todos sus programas sin finalizarlos.
+   * El bloqueo del plan es el mismo que toman las operaciones sobre sus programas.
+   */
+  remove(id: number, studentId: number): Promise<boolean> {
+    return this.dataSource.transaction(async (manager) => {
+      const plans = manager.getRepository(TrainingPlanSchema);
+      if (!await plans.findOne({ where: { id, studentId }, lock: { mode: 'pessimistic_write' } })) return false;
+      const result = await plans.softDelete({ id, studentId, deletedAt: IsNull() });
+      if (!result.affected) return false;
+      await manager.query('UPDATE training_programs SET deleted_at = CURRENT_TIMESTAMP(3) WHERE plan_id = ? AND deleted_at IS NULL', [id]);
+      return true;
+    });
   }
 }

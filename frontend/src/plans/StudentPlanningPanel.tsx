@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import { getStudentPlanning, getStudentRoutine, StudentPlanningError, type StudentPlanningView, type StudentRoutineView } from './student-planning.ts';
-import { formatProgramDate } from './training-programs.ts';
+import { formatProgramDate, programStatusLabel } from './training-programs.ts';
 import { formatRestTime, routineExerciseSummary } from './routine-exercises.ts';
+import { routineDay } from './training-routines.ts';
 import { Icon } from '../ui/Icon.tsx';
 
-export function StudentPlanningPanel({ studentId, routineId, onOpenRoutine, onBack }: {
+export function StudentPlanningPanel({ studentId, routineId, onOpenRoutine, onOpenHistory, onBack }: {
   studentId: number;
   routineId?: number;
   onOpenRoutine: (id: number) => void;
+  onOpenHistory: () => void;
   onBack: () => void;
 }) {
   const [planning, setPlanning] = useState<StudentPlanningView | null>(null);
@@ -84,7 +86,7 @@ export function StudentPlanningPanel({ studentId, routineId, onOpenRoutine, onBa
       <header className="page-head">
         <div>
           <h1 id="page-title" tabIndex={-1}>{error?.status === 404 ? 'Rutina no disponible' : details?.routine.name ?? 'Rutina'}</h1>
-          {planning?.program && <p className="context">{planning.program.name}</p>}
+          {planning?.program && <p className="context">{details ? routineDay(details.routine) + ' · ' : ''}{planning.program.name}</p>}
         </div>
       </header>
       {feedback}
@@ -115,18 +117,21 @@ export function StudentPlanningPanel({ studentId, routineId, onOpenRoutine, onBa
   }
 
   return <section aria-label="Mi plan" className="student-planning" aria-busy={loading}>
-    <h2 className="student-section-title">Mi plan</h2>
+    <div className="section-head">
+      <h2 className="student-section-title">Mi plan</h2>
+      <button type="button" className="secondary" onClick={onOpenHistory}>Historial</button>
+    </div>
     {feedback}
     {!loading && !error && planning &&
       (planning.plan === null
-        ? <div className="empty"><p>Todavía no tenés un plan cargado.</p></div>
+        ? <div className="empty"><h3>Sin programa activo</h3><p>Todavía no tenés un plan cargado.</p></div>
         : <>
           <div className="plan-summary">
             <h3 className="student-plan-name">{planning.plan.name}</h3>
             <p className="objective">{planning.plan.objective}</p>
           </div>
           {planning.program === null
-            ? <div className="empty"><p>El plan todavía no tiene un programa cargado.</p></div>
+            ? <div className="empty"><h3>Sin programa activo</h3><p>Tu plan no tiene un programa activo en este momento.</p></div>
             : <>
               <div className="program-line">
                 <div>
@@ -134,7 +139,7 @@ export function StudentPlanningPanel({ studentId, routineId, onOpenRoutine, onBa
                   <h3>{planning.program.name}</h3>
                   <p><time dateTime={planning.program.startDate}>{formatProgramDate(planning.program.startDate)}</time> — <time dateTime={planning.program.endDate}>{formatProgramDate(planning.program.endDate)}</time></p>
                 </div>
-                <span className="status-label">Vigente</span>
+                <span className="status-label">{programStatusLabel[planning.program.status]}</span>
               </div>
               <div className="section-head"><h3>Rutinas <span className="muted small">· {planning.routines.length}</span></h3></div>
               {planning.routines.length === 0 && <div className="empty"><p>Este programa todavía no tiene rutinas.</p></div>}
@@ -142,6 +147,7 @@ export function StudentPlanningPanel({ studentId, routineId, onOpenRoutine, onBa
                 {planning.routines.map(routine => <li key={routine.id}>
                   <button type="button" className="routine-row" onClick={() => onOpenRoutine(routine.id)}>
                     <span className="row-copy">
+                      <span className="row-meta">{routineDay(routine)}</span>
                       <span className="row-title">{routine.name}</span>
                       {routine.description && <span className="row-meta">{routine.description}</span>}
                     </span>

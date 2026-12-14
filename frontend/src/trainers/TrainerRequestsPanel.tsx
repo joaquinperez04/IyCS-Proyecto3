@@ -56,7 +56,7 @@ export function TrainerRequestsPanel({ onAccepted, onCountChange, onBusyChange }
     };
   }, [attempt]);
 
-  async function respond(id: number, action: 'accept' | 'reject' | 'cancel') {
+  async function respond(id: number, action: 'accept' | 'reject') {
     if (operation.current) {
       return;
     }
@@ -72,7 +72,7 @@ export function TrainerRequestsPanel({ onAccepted, onCountChange, onBusyChange }
       await respondTrainerRequest(id, action, controller.signal);
 
       if (!controller.signal.aborted) {
-        setMessage(action === 'accept' ? 'Solicitud aceptada. El alumno quedó vinculado.' : action === 'reject' ? 'Solicitud rechazada.' : 'Solicitud cancelada.');
+        setMessage(action === 'accept' ? 'Solicitud aceptada. El alumno quedó vinculado.' : 'Solicitud rechazada.');
 
         if (action === 'accept') {
           onAccepted();
@@ -123,15 +123,15 @@ export function TrainerRequestsPanel({ onAccepted, onCountChange, onBusyChange }
               <li key={request.id} className="request-row">
                 <p className="row-title">{request.student.firstName} {request.student.lastName}</p>
                 <div className="request-actions">
-                  {(['accept', 'reject', 'cancel'] as const).map((action) => (
+                  {(['accept', 'reject'] as const).map((action) => (
                     <button
                       key={action}
                       type="button"
                       disabled={busyId !== null || loading}
                       onClick={() => respond(request.id, action)}
-                      className={action === 'accept' ? 'primary' : action === 'reject' ? 'text-button danger' : 'secondary'}
+                      className={action === 'accept' ? 'primary' : 'text-button danger'}
                     >
-                      {busyId === request.id ? 'Procesando…' : action === 'accept' ? 'Aceptar' : action === 'reject' ? 'Rechazar' : 'Cancelar'}
+                      {busyId === request.id ? 'Procesando…' : action === 'accept' ? 'Aceptar' : 'Rechazar'}
                     </button>
                   ))}
                 </div>

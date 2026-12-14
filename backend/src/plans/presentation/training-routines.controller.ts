@@ -1,11 +1,12 @@
 import { parseRouteId } from './parse-route-id.js';
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Inject, InternalServerErrorException, NotFoundException, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
+import { TrainingProgramStateError } from '../domain/training-program.js';
+import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, Inject, InternalServerErrorException, NotFoundException, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { RequireRole, RoleGuard } from '../../users/presentation/role.guard.js';
 import { PlanAccessError } from '../application/training-plans.js';
 import { TrainingRoutines } from '../application/training-routines.js';
 import { TrainingPlanNotFoundError } from '../domain/training-plan.js';
-import { InvalidTrainingRoutineError, TrainingProgramNotFoundError, TrainingRoutineNotFoundError, type TrainingRoutineInput } from '../domain/training-routine.js';
+import { EmptyRoutineError, InvalidTrainingRoutineError, TrainingProgramNotFoundError, TrainingRoutineNotFoundError, type TrainingRoutineInput } from '../domain/training-routine.js';
 
 
 function routineDetails(body: unknown): TrainingRoutineInput {
@@ -79,6 +80,42 @@ export class TrainingRoutinesController {
     return this.run(() => this.routines.update(request.session.userId!, studentId, planId, programId, id, details));
   }
 
+  @Post(':routineId/ready')
+  @HttpCode(200)
+  @RequireRole('trainer')
+  markReady(
+    @Param('studentId') rawStudentId: string,
+    @Param('planId') rawPlanId: string,
+    @Param('programId') rawProgramId: string,
+    @Param('routineId') rawRoutineId: string,
+    @Req() request: Request
+  ) {
+    const studentId = parseRouteId(rawStudentId),
+      planId = parseRouteId(rawPlanId),
+      programId = parseRouteId(rawProgramId),
+      id = parseRouteId(rawRoutineId);
+
+    return this.run(() => this.routines.markReady(request.session.userId!, studentId, planId, programId, id));
+  }
+
+  @Delete(':routineId')
+  @HttpCode(204)
+  @RequireRole('trainer')
+  async remove(
+    @Param('studentId') rawStudentId: string,
+    @Param('planId') rawPlanId: string,
+    @Param('programId') rawProgramId: string,
+    @Param('routineId') rawRoutineId: string,
+    @Req() request: Request
+  ) {
+    const studentId = parseRouteId(rawStudentId),
+      planId = parseRouteId(rawPlanId),
+      programId = parseRouteId(rawProgramId),
+      id = parseRouteId(rawRoutineId);
+
+    await this.run(() => this.routines.remove(request.session.userId!, studentId, planId, programId, id));
+  }
+
   private async run<T>(action: () => Promise<T>): Promise<T> {
     try {
       return await action();
@@ -94,6 +131,14 @@ export class TrainingRoutinesController {
 
       if (error instanceof InvalidTrainingRoutineError) {
         throw new BadRequestException({ message: error.message, fieldErrors: error.fieldErrors });
+      }
+
+      if (error instanceof EmptyRoutineError) {
+        throw new ConflictException(error.message);
+      }
+
+      if (error instanceof TrainingProgramStateError) {
+        throw new ConflictException(error.message);
       }
 
       throw new InternalServerErrorException('No se pudo completar la operación con las rutinas. Intentá nuevamente.');

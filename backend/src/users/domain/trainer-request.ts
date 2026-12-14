@@ -29,7 +29,8 @@ export function createTrainerRequest(
 export function respondToTrainerRequest(
   request: TrainerRequest, actorId: number, status: Exclude<TrainerRequestStatus, 'pending'>,
 ): TrainerRequest {
-  const allowed = actorId === request.trainerId || (status === 'cancelled' && actorId === request.studentId);
+  // El entrenador acepta o rechaza; solo el alumno que la envió puede cancelarla.
+  const allowed = status === 'cancelled' ? actorId === request.studentId : actorId === request.trainerId;
   if (!allowed) throw new TrainerRequestPermissionError('No tenés permiso para responder esta solicitud.');
   if (request.status !== 'pending') throw new TrainerRequestConflictError('La solicitud ya no está pendiente.');
   return { ...request, status };

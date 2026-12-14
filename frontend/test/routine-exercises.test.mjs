@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatRestTime, parseRestTime, getRoutineExerciseFieldErrors, getRoutineExercises, searchExercises, saveRoutineExercise, routineExerciseSummary } from '../src/plans/routine-exercises.ts';
+import { formatRestTime, parseRestTime, getRoutineExerciseFieldErrors, getRoutineExercises, searchExercises, saveRoutineExercise, routineExerciseSummary, removeRoutineExercise, formatDuration } from '../src/plans/routine-exercises.ts';
 
 const context = { studentId: 1, planId: 2, programId: 3, routineId: 4 };
 const exercise = { id: 6, name: 'Press', bodyPart: 'chest', equipment: 'barbell', target: 'pectorals', instructions: 'Instrucciones.' };
-const input = { setCount: 3, recommendedRepetitions: 8, recommendedWeightKg: 12.5, restSeconds: 90 };
+const input = { setCount: 3, measurementType: 'repetitions', recommendedRepetitions: 8, recommendedDurationSeconds: null, recommendedWeightKg: 12.5, restSeconds: 90 };
+const timed = { setCount: 2, measurementType: 'duration', recommendedRepetitions: null, recommendedDurationSeconds: 45, recommendedWeightKg: null, restSeconds: 30 };
 const saved = { id: 5, routineId: 4, exerciseId: 6, exercise, ...input, recommendedRir: null };
 
 test('valida cantidades y decimales y muestra series × repeticiones · peso', async t => {
@@ -48,7 +49,7 @@ test('series y repeticiones explican el valor inválido sin exponer límites de 
     for (const value of [NaN, 0, -1, 1.5]) assert.equal(getRoutineExerciseFieldErrors({ ...input, [field]: value })[field], 'Ingresá una cantidad entera mayor que cero.');
     assert.ok(getRoutineExerciseFieldErrors({ ...input, [field]: 65536 })[field]);
   }
-  assert.doesNotMatch(JSON.stringify(getRoutineExerciseFieldErrors({ setCount: 65536, recommendedRepetitions: 0, recommendedWeightKg: -1, restSeconds: -1, recommendedRir: -1 })), /65535|999999/);
+  assert.doesNotMatch(JSON.stringify(getRoutineExerciseFieldErrors({ setCount: 65536, measurementType: 'repetitions', recommendedRepetitions: 0, recommendedDurationSeconds: null, recommendedWeightKg: -1, restSeconds: -1, recommendedRir: -1 })), /65535|999999/);
 });
 
 test('RIR opcional distingue vacío, cero y valor informado al guardar y consultar', async t => {
@@ -105,4 +106,51 @@ test('no confirma escrituras ante fallos de red o respuesta y distingue los perm
   }
   t.mock.method(globalThis, 'fetch', async () => new Response('HTML'));
   await assert.rejects(saveRoutineExercise(context, 6, input, t.signal), error => error.uncertain);
+});
+
+test('la indicación es por repeticiones o por duración, nunca por ambas', async (t) => {
+  assert.deepEqual(getRoutineExerciseFieldErrors(timed), {});
+  assert.equal(routineExerciseSummary(timed), '2 × 45 s');
+  assert.equal(routineExerciseSummary({ ...timed, recommendedDurationSeconds: 90, recommendedWeightKg: 10 }), '2 × 1:30 min · 10 kg');
+  assert.equal(formatDuration(59), '59 s'); assert.equal(formatDuration(60), '1:00 min');
+  for (const [details, field] of [[{ ...input, recommendedDurationSeconds: 30 }, 'recommendedDurationSeconds'], [{ ...input, recommendedRepetitions: null }, 'recommendedRepetitions'],
+    [{ ...timed, recommendedRepetitions: 10 }, 'recommendedRepetitions'], [{ ...timed, recommendedDurationSeconds: null }, 'recommendedDurationSeconds'],
+    [{ ...timed, recommendedDurationSeconds: 0 }, 'recommendedDurationSeconds'], [{ ...timed, recommendedDurationSeconds: NaN }, 'recommendedDurationSeconds'],
+    [{ ...timed, recommendedDurationSeconds: 65536 }, 'recommendedDurationSeconds'], [{ ...input, measurementType: 'distance' }, 'measurementType']]) {
+    assert.ok(getRoutineExerciseFieldErrors(details)[field], JSON.stringify(details));
+  }
+  const saved = { id: 5, routineId: 4, exerciseId: 6, exercise, ...timed, recommendedRir: null };
+  const mock = t.mock.method(globalThis, 'fetch', async () => Response.json(saved, { status: 201 }));
+  assert.deepEqual(await saveRoutineExercise(context, 6, timed, t.signal), saved);
+  assert.deepEqual(JSON.parse(mock.mock.calls[0].arguments[1].body), { exerciseId: 6, ...timed });
+  for (const value of [{ ...saved, measurementType: 'repetitions' }, { ...saved, recommendedDurationSeconds: 60 }]) {
+    t.mock.method(globalThis, 'fetch', async () => Response.json(value, { status: 201 }));
+    await assert.rejects(saveRoutineExercise(context, 6, timed, t.signal), (error) => error.uncertain);
+  }
+  for (const value of [{ ...saved, measurementType: 'distance' }, { ...saved, recommendedDurationSeconds: '45' }, { ...saved, measurementType: undefined }]) {
+    t.mock.method(globalThis, 'fetch', async () => Response.json([value]));
+    await assert.rejects(getRoutineExercises(context, t.signal), /no es válida/);
+  }
+});
+
+test('quitar un ejercicio usa DELETE y avisa si la rutina ya no está lista', async (t) => {
+  const message = 'La rutina ya no está lista porque no contiene ejercicios.';
+  const mock = t.mock.method(globalThis, 'fetch', async () => Response.json({ noLongerReady: true, message }));
+  assert.deepEqual(await removeRoutineExercise(context, 5, t.signal), { noLongerReady: true, message });
+  const [url, options] = mock.mock.calls[0].arguments;
+  assert.ok(url.endsWith('/users/students/1/plans/2/programs/3/routines/4/exercises/5'));
+  assert.equal(options.method, 'DELETE'); assert.equal(options.credentials, 'include');
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ noLongerReady: false, message: null }));
+  assert.deepEqual(await removeRoutineExercise(context, 5, t.signal), { noLongerReady: false, message: null });
+  for (const value of [{}, { noLongerReady: true, message: null }, { noLongerReady: false, message: 'x' }, { noLongerReady: 'no', message: null }, { noLongerReady: false, message: null, id: 5 }]) {
+    t.mock.method(globalThis, 'fetch', async () => Response.json(value));
+    await assert.rejects(removeRoutineExercise(context, 5, t.signal), (error) => error.uncertain);
+  }
+  for (const [status, text] of [[404, /disponible/], [409, /solo lectura/]]) {
+    t.mock.method(globalThis, 'fetch', async () => new Response('', { status }));
+    await assert.rejects(removeRoutineExercise(context, 5, t.signal), (error) => error.status === status && text.test(error.message));
+  }
+  const blocked = t.mock.method(globalThis, 'fetch', async () => { throw new Error('No debería enviar'); });
+  await assert.rejects(removeRoutineExercise(context, 0, t.signal), /ejercicio válido/);
+  assert.equal(blocked.mock.callCount(), 0);
 });

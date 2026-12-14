@@ -1,5 +1,5 @@
 import { isTrainingPlan, type TrainingPlan } from './training-plans.ts';
-import { isTrainingProgram, type TrainingProgram } from './training-programs.ts';
+import { isTrainingProgram, isProgramHistoryEntry, isProgramHistoryDetail, type TrainingProgram, type ProgramHistoryEntry, type ProgramHistoryDetail } from './training-programs.ts';
 import { isTrainingRoutine, type TrainingRoutine } from './training-routines.ts';
 import { isRoutineExercise, type RoutineExercise } from './routine-exercises.ts';
 import { isRecordWithKeys } from '../validation.ts';
@@ -50,7 +50,8 @@ function isStudentPlanningView(value: unknown, studentId: number): value is Stud
   }
 
   // Además de los tipos, la respuesta debe conservar la pertenencia entre sus elementos.
-  return isTrainingProgram(program, plan.id) &&
+  // Solo el programa activo forma parte de la planificación disponible.
+  return isTrainingProgram(program, plan.id) && program.status === 'active' &&
     routines.every(routine => isTrainingRoutine(routine, program.id));
 }
 
@@ -66,7 +67,7 @@ function isStudentRoutineView(
     value.exercises.every(entry => isRoutineExercise(entry, routineId));
 }
 
-async function request(path: string, signal: AbortSignal): Promise<unknown> {
+async function request(path: string, signal: AbortSignal, missing = 'La rutina ya no está disponible.'): Promise<unknown> {
   let response: Response;
 
   try {
@@ -93,7 +94,7 @@ async function request(path: string, signal: AbortSignal): Promise<unknown> {
         message = 'No tenés permiso para consultar esta planificación.';
         break;
       case 404:
-        message = 'La rutina ya no está disponible.';
+        message = missing;
         break;
       case 503:
         message = 'No se pudo recuperar tu sesión. Intentá nuevamente.';
@@ -136,6 +137,31 @@ export async function getStudentRoutine(
   const value = await request('/routines/' + routineId, signal);
 
   if (!isStudentRoutineView(value, routineId, programId)) {
+    invalid();
+  }
+
+  return value;
+}
+
+/** Programas anteriores propios: finalizados y eliminados que llegaron a usarse. */
+export async function getStudentHistory(signal: AbortSignal): Promise<ProgramHistoryEntry[]> {
+  const value = await request('/history', signal);
+
+  if (!Array.isArray(value) || !value.every(isProgramHistoryEntry)) {
+    invalid();
+  }
+
+  return value;
+}
+
+export async function getStudentHistoryDetail(programId: number, signal: AbortSignal): Promise<ProgramHistoryDetail> {
+  if (!isId(programId)) {
+    throw new StudentPlanningError('Seleccioná un programa válido.', 400);
+  }
+
+  const value = await request('/history/' + programId, signal, 'El programa no está en tu historial.');
+
+  if (!isProgramHistoryDetail(value, programId)) {
     invalid();
   }
 

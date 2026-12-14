@@ -12,12 +12,16 @@ test('solo se crea una solicitud si el alumno no tiene una pendiente ni entrenad
 test('solo los participantes pueden responder y una solicitud resuelta no vuelve a cambiar', async () => {
   const { respondToTrainerRequest, TrainerRequestPermissionError, TrainerRequestConflictError } = await import('../dist/users/domain/trainer-request.js');
   const pending = { id: 1, studentId: 2, trainerId: 3, status: 'pending' };
-  for (const status of ['accepted', 'rejected', 'cancelled']) {
+  for (const status of ['accepted', 'rejected']) {
     assert.equal(respondToTrainerRequest(pending, 3, status).status, status);
     assert.throws(() => respondToTrainerRequest(pending, 9, status), TrainerRequestPermissionError);
     assert.throws(() => respondToTrainerRequest({ ...pending, status: 'accepted' }, 3, status), TrainerRequestConflictError);
   }
+  // Solo el alumno que envió la solicitud puede cancelarla; el entrenador no.
   assert.equal(respondToTrainerRequest(pending, 2, 'cancelled').status, 'cancelled');
+  assert.throws(() => respondToTrainerRequest(pending, 3, 'cancelled'), TrainerRequestPermissionError);
+  assert.throws(() => respondToTrainerRequest(pending, 9, 'cancelled'), TrainerRequestPermissionError);
+  assert.throws(() => respondToTrainerRequest({ ...pending, status: 'accepted' }, 2, 'cancelled'), TrainerRequestConflictError);
   for (const status of ['accepted', 'rejected']) assert.throws(() => respondToTrainerRequest(pending, 2, status), TrainerRequestPermissionError);
   assert.equal(pending.status, 'pending');
 });
@@ -50,6 +54,8 @@ test('el controlador valida identificadores, toma el alumno de la sesión y ocul
   assert.deepEqual(calls, [[1, 2]]);
   for (const id of ['x', '-1', '1.2', '4294967296']) assert.throws(() => controller.accept(id, { session: { userId: 2 } }), (error) => error.getStatus() === 400);
   await assert.rejects(controller.current({ session: { userId: 1 } }), (error) => error.getStatus() === 500 && !JSON.stringify(error.getResponse()).includes('SQL'));
+  const { RequireRole } = await import('../dist/users/presentation/role.guard.js');
+  assert.equal(Reflect.getMetadata(RequireRole.KEY, TrainerRequestsController.prototype.cancel), 'student');
 });
 
 test('HTTP y MySQL protegen solicitudes, participación, concurrencia y persistencia del vínculo', { timeout: 45000 }, async (t) => {
@@ -138,12 +144,13 @@ test('HTTP y MySQL protegen solicitudes, participación, concurrencia y persiste
   assert.equal((await respond(first.id, 'accept', trainerCookie)).status, 409);
   assert.equal((await respond(4_294_967_295, 'cancel', studentCookie)).status, 404);
 
-  for (const action of ['cancel', 'reject']) {
-    const request = await (await send()).json();
-    assert.equal((await respond(request.id, action, trainerCookie)).status, 204);
-    assert.equal((await requests.findOneByOrFail({ id: request.id })).status, action === 'cancel' ? 'cancelled' : 'rejected');
-    assert.deepEqual(await state(), { status: 'unassigned' });
-  }
+  // El entrenador destinatario no puede cancelar por la API; sí puede rechazar.
+  const toReject = await (await send()).json();
+  assert.equal((await respond(toReject.id, 'cancel', trainerCookie)).status, 403);
+  assert.equal((await requests.findOneByOrFail({ id: toReject.id })).status, 'pending');
+  assert.equal((await respond(toReject.id, 'reject', trainerCookie)).status, 204);
+  assert.equal((await requests.findOneByOrFail({ id: toReject.id })).status, 'rejected');
+  assert.deepEqual(await state(), { status: 'unassigned' });
   const concurrent = await Promise.all([send(studentCookie, trainer.id), send(studentCookie, otherTrainer.id)]);
   assert.deepEqual(concurrent.map((response) => response.status).sort(), [201, 409]);
   const onlyPending = await requests.find({ where: { studentId: student.id, status: 'pending' } });
@@ -160,7 +167,8 @@ test('HTTP y MySQL protegen solicitudes, participación, concurrencia y persiste
   const accepts = await Promise.all([respond(final.id, 'accept', otherTrainerCookie), respond(final.id, 'accept', otherTrainerCookie)]);
   assert.deepEqual(accepts.map((response) => response.status).sort(), [204, 409]);
   assert.equal(await assignments.countBy({ studentId: otherStudent.id }), 1);
-  for (const cookie of [otherStudentCookie, otherTrainerCookie]) assert.equal((await respond(final.id, 'cancel', cookie)).status, 409);
+  assert.equal((await respond(final.id, 'cancel', otherStudentCookie)).status, 409);
+  assert.equal((await respond(final.id, 'cancel', otherTrainerCookie)).status, 403);
   assert.equal((await send(otherStudentCookie, trainer.id)).status, 409);
   const assigned = await (await call(root + '/current', 'GET', otherStudentCookie)).json();
   assert.equal(assigned.status, 'assigned');

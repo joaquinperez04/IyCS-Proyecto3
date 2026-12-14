@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Inject, InternalServerErrorException, NotFoundException, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
+import { TrainingProgramStateError } from '../domain/training-program.js';
+import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Inject, InternalServerErrorException, NotFoundException, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { RequireRole, RoleGuard } from '../../users/presentation/role.guard.js';
 import { PlanAccessError } from '../application/training-plans.js';
@@ -6,7 +7,7 @@ import { RoutineExercises } from '../application/routine-exercises.js';
 import { TrainingPlanNotFoundError } from '../domain/training-plan.js';
 import { TrainingProgramNotFoundError, TrainingRoutineNotFoundError } from '../domain/training-routine.js';
 import { ExerciseNotFoundError } from '../domain/exercise.js';
-import { InvalidRoutineExerciseError, type RoutineExerciseInput } from '../domain/routine-exercise.js';
+import { InvalidRoutineExerciseError, type MeasurementType, type RoutineExerciseInput } from '../domain/routine-exercise.js';
 
 function positiveId(raw: unknown): number {
   const id = typeof raw === 'string' && /^\d+$/u.test(raw) ? Number(raw) : typeof raw === 'number' ? raw : NaN;
@@ -26,18 +27,22 @@ function details(body: unknown, creating: boolean): RoutineExerciseInput & {
   }
 
   const input = body as Record<string, unknown>;
-  const required = ['setCount', 'recommendedRepetitions'],
-    optional = ['recommendedWeightKg', 'restSeconds', 'recommendedRir'];
+  const required = ['setCount'],
+    optional = ['recommendedRepetitions', 'recommendedDurationSeconds', 'recommendedWeightKg', 'restSeconds', 'recommendedRir'];
 
-  if (Object.keys(input).some(key => !required.includes(key) && !optional.includes(key) && !(creating && key === 'exerciseId')) ||
+  // El tipo de medida es opcional y vale repeticiones por defecto; la coherencia con los valores la valida el dominio.
+  if (Object.keys(input).some(key => !required.includes(key) && !optional.includes(key) && key !== 'measurementType' && !(creating && key === 'exerciseId')) ||
     required.some(key => typeof input[key] !== 'number') ||
-    optional.some(key => input[key] !== undefined && input[key] !== null && typeof input[key] !== 'number')) {
+    optional.some(key => input[key] !== undefined && input[key] !== null && typeof input[key] !== 'number') ||
+    (input.measurementType !== undefined && input.measurementType !== 'repetitions' && input.measurementType !== 'duration')) {
     throw new BadRequestException('Los datos del ejercicio no son válidos.');
   }
 
   return {
     setCount: input.setCount as number,
-    recommendedRepetitions: input.recommendedRepetitions as number,
+    measurementType: (input.measurementType ?? 'repetitions') as MeasurementType,
+    recommendedRepetitions: (input.recommendedRepetitions ?? null) as number | null,
+    recommendedDurationSeconds: (input.recommendedDurationSeconds ?? null) as number | null,
     recommendedWeightKg: (input.recommendedWeightKg ?? null) as number | null,
     restSeconds: (input.restSeconds ?? null) as number | null,
     ...(input.recommendedRir !== undefined ? { recommendedRir: input.recommendedRir as number | null } : {}),
@@ -77,6 +82,15 @@ export class RoutineExercisesController {
     return this.run(() => this.entries.update(request.session.userId!, studentId, planId, programId, routineId, id, input));
   }
 
+  @Delete(':id')
+  @RequireRole('trainer')
+  remove(@Param() params: Record<string, string>, @Req() request: Request) {
+    const { studentId, planId, programId, routineId } = this.ids(params),
+      id = positiveId(params.id);
+
+    return this.run(() => this.entries.remove(request.session.userId!, studentId, planId, programId, routineId, id));
+  }
+
   private ids(params: Record<string, string>) {
     return {
       studentId: positiveId(params.studentId),
@@ -102,6 +116,10 @@ export class RoutineExercisesController {
 
       if (error instanceof InvalidRoutineExerciseError) {
         throw new BadRequestException({ message: error.message, fieldErrors: error.fieldErrors });
+      }
+
+      if (error instanceof TrainingProgramStateError) {
+        throw new ConflictException(error.message);
       }
 
       throw new InternalServerErrorException('No se pudo completar la operación con el ejercicio. Intentá nuevamente.');

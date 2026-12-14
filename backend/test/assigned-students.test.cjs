@@ -86,10 +86,12 @@ test('HTTP y MySQL muestran solo alumnos vinculados al entrenador de la sesión'
     const request = await requests.send(account.id, recipient.id);
     assert.equal((await call(`trainer-requests/${request.id}/accept`, cookie, 'POST')).status, 204);
   }
-  for (const action of ['reject', 'cancel']) {
-    const request = await requests.send(pendingStudent.id, trainer.id);
-    assert.equal((await call(`trainer-requests/${request.id}${action === 'cancel' ? '' : '/' + action}`, trainerCookie, action === 'cancel' ? 'DELETE' : 'POST')).status, 204);
-  }
+  const rejected = await requests.send(pendingStudent.id, trainer.id);
+  assert.equal((await call(`trainer-requests/${rejected.id}/reject`, trainerCookie, 'POST')).status, 204);
+  // La cancelación corresponde al alumno: el entrenador recibe 403 y la cancela el propio alumno.
+  const cancelled = await requests.send(pendingStudent.id, trainer.id);
+  assert.equal((await call(`trainer-requests/${cancelled.id}`, trainerCookie, 'DELETE')).status, 403);
+  await requests.respond(cancelled.id, pendingStudent.id, 'cancelled');
   await requests.send(pendingStudent.id, trainer.id);
   const expected = [publicStudent(secondStudent), publicStudent(student)];
   assert.deepEqual(await (await call('students', trainerCookie)).json(), expected);

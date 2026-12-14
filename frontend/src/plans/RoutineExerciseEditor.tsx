@@ -1,8 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { Icon } from '../ui/Icon.tsx';
-import { formatRestTime, parseRestTime, getRoutineExerciseFieldErrors, type Exercise, type RoutineExercise, type RoutineExerciseInput, type RoutineExerciseFieldErrors } from './routine-exercises.ts';
+import { formatRestTime, parseRestTime, getRoutineExerciseFieldErrors, type Exercise, type MeasurementType, type RoutineExercise, type RoutineExerciseInput, type RoutineExerciseFieldErrors } from './routine-exercises.ts';
 
-export function RoutineExerciseEditor({ exercise, entry, saving, blocked, error, onBack, onSave }: {
+type Field = 'setCount' | 'recommendedRepetitions' | 'recommendedDurationSeconds' | 'recommendedWeightKg' | 'restSeconds' | 'recommendedRir';
+const timeFields: Field[] = ['recommendedDurationSeconds', 'restSeconds'];
+
+export function RoutineExerciseEditor({ exercise, entry, saving, blocked, error, onBack, onSave, onRemove }: {
   exercise: Exercise;
   entry?: RoutineExercise;
   saving: boolean;
@@ -10,10 +13,14 @@ export function RoutineExerciseEditor({ exercise, entry, saving, blocked, error,
   error: string;
   onBack: () => void;
   onSave: (input: RoutineExerciseInput) => Promise<void>;
+  /** Solo para un ejercicio ya incorporado: lo quita de la rutina sin tocar el catálogo. */
+  onRemove?: () => void;
 }) {
+  const [measurementType, setMeasurementType] = useState<MeasurementType>(entry?.measurementType ?? 'repetitions');
   const [input, setInput] = useState({
     setCount: entry ? String(entry.setCount) : '',
-    recommendedRepetitions: entry ? String(entry.recommendedRepetitions) : '',
+    recommendedRepetitions: entry?.recommendedRepetitions == null ? '' : String(entry.recommendedRepetitions),
+    recommendedDurationSeconds: entry?.recommendedDurationSeconds == null ? '' : formatRestTime(entry.recommendedDurationSeconds),
     recommendedWeightKg: entry?.recommendedWeightKg == null ? '' : String(entry.recommendedWeightKg).replace('.', ','),
     restSeconds: entry?.restSeconds == null ? '' : formatRestTime(entry.restSeconds),
     recommendedRir: entry?.recommendedRir == null ? '' : String(entry.recommendedRir)
@@ -25,7 +32,10 @@ export function RoutineExerciseEditor({ exercise, entry, saving, blocked, error,
 
     return {
       setCount: number(input.setCount),
-      recommendedRepetitions: number(input.recommendedRepetitions),
+      measurementType,
+      // Solo se envía el valor que corresponde al tipo de medida elegido.
+      recommendedRepetitions: measurementType === 'repetitions' ? number(input.recommendedRepetitions) : null,
+      recommendedDurationSeconds: measurementType === 'duration' ? (input.recommendedDurationSeconds.trim() ? parseRestTime(input.recommendedDurationSeconds) : NaN) : null,
       recommendedWeightKg: input.recommendedWeightKg.trim() ? number(input.recommendedWeightKg) : null,
       restSeconds: input.restSeconds.trim() ? parseRestTime(input.restSeconds) : null,
       recommendedRir: input.recommendedRir.trim() ? number(input.recommendedRir) : null
@@ -39,10 +49,14 @@ export function RoutineExerciseEditor({ exercise, entry, saving, blocked, error,
       invalid.restSeconds = 'Usá minutos:segundos, por ejemplo 1:30.';
     }
 
+    if (Number.isNaN(values.recommendedDurationSeconds) && input.recommendedDurationSeconds.trim()) {
+      invalid.recommendedDurationSeconds = 'Usá minutos:segundos, por ejemplo 0:45.';
+    }
+
     return invalid;
   }
 
-  function adjust(field: keyof typeof input, direction: number) {
+  function adjust(field: Field, direction: number) {
     if (saving || blocked) {
       return;
     }
@@ -57,11 +71,12 @@ export function RoutineExerciseEditor({ exercise, entry, saving, blocked, error,
       return;
     }
 
-    const minimum = field === 'setCount' || field === 'recommendedRepetitions' ? 1 : 0;
+    const time = timeFields.includes(field);
+    const minimum = field === 'setCount' || field === 'recommendedRepetitions' || field === 'recommendedDurationSeconds' ? 1 : 0;
     const maximum = field === 'recommendedWeightKg' ? 999999.99 : 65535;
     const current = input[field].trim() ? values[field] ?? 0 : 0;
-    const next = Math.max(minimum, Math.min(maximum, Math.round((current + direction * (field === 'restSeconds' ? 15 : 1)) * 100) / 100));
-    setInput(value => ({ ...value, [field]: field === 'restSeconds' ? formatRestTime(next) : String(next).replace('.', ',') }));
+    const next = Math.max(minimum, Math.min(maximum, Math.round((current + direction * (time ? 15 : 1)) * 100) / 100));
+    setInput(value => ({ ...value, [field]: time ? formatRestTime(next) : String(next).replace('.', ',') }));
     setErrors(value => ({ ...value, [field]: undefined }));
   }
 
@@ -94,22 +109,38 @@ export function RoutineExerciseEditor({ exercise, entry, saving, blocked, error,
     <form onSubmit={submit} noValidate className="edit-form" aria-busy={saving}>
       <fieldset disabled={saving || blocked}>
         <legend className="sr-only">Indicaciones</legend>
-        <p className="required-hint">* Series y repeticiones obligatorias.</p>
+        <p className="required-hint">* Series y {measurementType === 'duration' ? 'duración' : 'repeticiones'} obligatorias.</p>
+        <div role="radiogroup" aria-label="Tipo de indicación" className="measurement-type">
+          {(['repetitions', 'duration'] as const).map(type => <label key={type}>
+            <input
+              type="radio"
+              name="measurementType"
+              value={type}
+              checked={measurementType === type}
+              onChange={() => {
+                setMeasurementType(type);
+                setErrors(value => ({ ...value, recommendedRepetitions: undefined, recommendedDurationSeconds: undefined, measurementType: undefined }));
+              }}
+            /> {type === 'repetitions' ? 'Repeticiones' : 'Duración'}
+          </label>)}
+        </div>
         <div className="exercise-fields">
-          {(['setCount', 'recommendedRepetitions', 'recommendedWeightKg', 'restSeconds', 'recommendedRir'] as const).map(field => {
-            const required = field === 'setCount' || field === 'recommendedRepetitions';
+          {(['setCount', measurementType === 'duration' ? 'recommendedDurationSeconds' : 'recommendedRepetitions', 'recommendedWeightKg', 'restSeconds', 'recommendedRir'] as const).map(field => {
+            const required = field === 'setCount' || field === 'recommendedRepetitions' || field === 'recommendedDurationSeconds';
+            const time = timeFields.includes(field);
             const label = {
               setCount: 'Series',
               recommendedRepetitions: 'Repeticiones',
+              recommendedDurationSeconds: 'Duración por serie',
               recommendedWeightKg: 'Peso (kg)',
               restSeconds: 'Descanso entre series',
               recommendedRir: 'RIR'
             }[field];
-            const hint = field === 'restSeconds' ? 'Minutos:segundos' : field === 'recommendedRir' ? 'Repeticiones en reserva' : '';
+            const hint = time ? 'Minutos:segundos' : field === 'recommendedRir' ? 'Repeticiones en reserva' : '';
 
             return <div
               key={field}
-              className={'exercise-field' + (field === 'restSeconds' ? ' rest' : field === 'recommendedRir' ? ' rir' : '')}
+              className={'exercise-field' + (time ? ' rest' : field === 'recommendedRir' ? ' rir' : '')}
             >
               <label htmlFor={'exercise-' + field}>
                 {label}
@@ -119,9 +150,9 @@ export function RoutineExerciseEditor({ exercise, entry, saving, blocked, error,
                 <button
                   type="button"
                   onClick={() => adjust(field, -1)}
-                  aria-label={field === 'restSeconds' ? 'Restar 15 segundos de descanso' : 'Disminuir ' + label}
+                  aria-label={time ? 'Restar 15 segundos de ' + label.toLowerCase() : 'Disminuir ' + label}
                 >
-                  {field === 'restSeconds' ? '−15 s' : '−'}
+                  {time ? '−15 s' : '−'}
                 </button>
                 <input
                   id={'exercise-' + field}
@@ -129,7 +160,7 @@ export function RoutineExerciseEditor({ exercise, entry, saving, blocked, error,
                   required={required}
                   placeholder="—"
                   type="text"
-                  inputMode={field === 'restSeconds' ? 'text' : field === 'recommendedWeightKg' ? 'decimal' : 'numeric'}
+                  inputMode={time ? 'text' : field === 'recommendedWeightKg' ? 'decimal' : 'numeric'}
                   value={input[field]}
                   onChange={event => {
                     setInput(value => ({ ...value, [field]: event.target.value }));
@@ -141,9 +172,9 @@ export function RoutineExerciseEditor({ exercise, entry, saving, blocked, error,
                 <button
                   type="button"
                   onClick={() => adjust(field, 1)}
-                  aria-label={field === 'restSeconds' ? 'Agregar 15 segundos de descanso' : 'Aumentar ' + label}
+                  aria-label={time ? 'Agregar 15 segundos de ' + label.toLowerCase() : 'Aumentar ' + label}
                 >
-                  {field === 'restSeconds' ? '+15 s' : '+'}
+                  {time ? '+15 s' : '+'}
                 </button>
               </div>
               {hint && <p id={'exercise-' + field + '-hint'} className="field-hint">{hint}</p>}
@@ -152,7 +183,10 @@ export function RoutineExerciseEditor({ exercise, entry, saving, blocked, error,
           })}
         </div>
       </fieldset>
+      {errors.measurementType && <p role="alert" className="field-error">{errors.measurementType}</p>}
       {error && <p role="alert" className="notice text-danger">{error}</p>}
+      {onRemove &&
+        <button type="button" className="text-button danger" disabled={saving || blocked} onClick={onRemove}>Quitar de la rutina</button>}
       <div className="form-actions">
         <button type="button" className="secondary" disabled={saving} onClick={onBack}>Cancelar</button>
         <button type="submit" className="primary" disabled={saving || blocked}>

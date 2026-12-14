@@ -23,6 +23,9 @@ import { CreateExercises1792800000007 } from './migrations/1792800000007-create-
 import { RenameTeachersToTrainers1792800000008 } from './migrations/1792800000008-rename-teachers-to-trainers.js';
 import { AddRecommendedRir1792800000009 } from './migrations/1792800000009-add-recommended-rir.js';
 import { AllowEmptyExerciseDetails1792800000010 } from './migrations/1792800000010-allow-empty-exercise-details.js';
+import { ProgramLifecycle1792800000011 } from './migrations/1792800000011-program-lifecycle.js';
+import { RoutineOrderReadiness1792800000012 } from './migrations/1792800000012-routine-order-readiness.js';
+import { ExerciseMeasurement1792800000013 } from './migrations/1792800000013-exercise-measurement.js';
 
 export function validateDatabaseEnvironment(
   environment: Record<string, unknown>,
@@ -59,7 +62,7 @@ export function validateDatabaseEnvironment(
         username: config.getOrThrow<string>('MYSQL_USER'),
         password: config.getOrThrow<string>('MYSQL_PASSWORD'),
         entities: [UserSchema, SessionSchema, TrainerRequestSchema, TrainerAssignmentSchema, TrainingPlanSchema, TrainingProgramSchema, TrainingRoutineSchema, ExerciseSchema, RoutineExerciseSchema],
-        migrations: [CreateUsers1792713600000, CreateSessions1792713600001, AddTeacherAvailability1792800000000, CreateTeacherRequests1792800000001, CreateTrainingPlans1792800000002, UniqueTrainingPlanStudent1792800000003, SoftDeleteTrainingPlans1792800000004, CreateTrainingPrograms1792800000005, CreateTrainingRoutines1792800000006, CreateExercises1792800000007, RenameTeachersToTrainers1792800000008, AddRecommendedRir1792800000009, AllowEmptyExerciseDetails1792800000010],
+        migrations: [CreateUsers1792713600000, CreateSessions1792713600001, AddTeacherAvailability1792800000000, CreateTeacherRequests1792800000001, CreateTrainingPlans1792800000002, UniqueTrainingPlanStudent1792800000003, SoftDeleteTrainingPlans1792800000004, CreateTrainingPrograms1792800000005, CreateTrainingRoutines1792800000006, CreateExercises1792800000007, RenameTeachersToTrainers1792800000008, AddRecommendedRir1792800000009, AllowEmptyExerciseDetails1792800000010, ProgramLifecycle1792800000011, RoutineOrderReadiness1792800000012, ExerciseMeasurement1792800000013],
         timezone: 'Z',
         // DATE representa un día de calendario; no debe convertirse a una hora local.
         dateStrings: ['DATE'],

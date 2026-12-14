@@ -1,8 +1,76 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { createTrainingProgram, getTrainingPrograms, getTrainingProgramFieldErrors, parseProgramDate, formatProgramDate, type TrainingProgram, type TrainingProgramFieldErrors } from './training-programs.ts';
+import {
+  createTrainingProgram, updateTrainingProgram, finishTrainingProgram, renewTrainingProgram, deleteTrainingProgram, getTrainingPrograms,
+  getTrainingProgramFieldErrors, parseProgramDate, formatProgramDate, programStatusLabel, TrainingProgramError,
+  type TrainingProgram, type TrainingProgramFieldErrors,
+} from './training-programs.ts';
 import { TrainingRoutinesPanel } from './TrainingRoutinesPanel.tsx';
 import type { TrainerRoute, NavigateTrainer } from '../trainers/trainer-navigation.ts';
 import { Icon } from '../ui/Icon.tsx';
+import { Dialog } from '../ui/Dialog.tsx';
+
+type DateFieldName = 'startDate' | 'endDate';
+
+function DateField({ id, field, value, min, error, disabled, onChange }: {
+  id: string; field: DateFieldName; value: string; min?: string; error?: string; disabled?: boolean; onChange: (value: string) => void;
+}) {
+  return <div className="date-field">
+    <input
+      id={id}
+      name={field}
+      type="text"
+      inputMode="numeric"
+      placeholder="dd/mm/aaaa"
+      required
+      value={value}
+      maxLength={10}
+      disabled={disabled}
+      onChange={event => onChange(event.target.value)}
+      onBlur={() => {
+        const date = parseProgramDate(value);
+
+        if (date) {
+          onChange(formatProgramDate(date));
+        }
+      }}
+      className="field"
+      aria-invalid={Boolean(error)}
+      aria-describedby={error ? id + '-error' : undefined}
+    />
+    <span className="date-picker">
+      <svg className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="3" y="5" width="18" height="16" rx="2" />
+        <path d="M16 3v4M8 3v4M3 11h18" />
+      </svg>
+    </span>
+    <input
+      className="date-calendar"
+      type="date"
+      value={parseProgramDate(value)}
+      min={min || '1000-01-01'}
+      max="9999-12-31"
+      disabled={disabled}
+      aria-label={field === 'startDate' ? 'Elegir fecha de inicio en el calendario' : 'Elegir fecha de fin en el calendario'}
+      onChange={event => onChange(formatProgramDate(event.target.value))}
+      onClick={event => event.currentTarget.showPicker?.()}
+      onKeyDown={event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          event.currentTarget.showPicker?.();
+        }
+      }}
+    />
+  </div>;
+}
+
+function ProgramDates({ program }: { program: TrainingProgram }) {
+  return <>
+    <time dateTime={program.startDate}>{formatProgramDate(program.startDate)}</time> — <time dateTime={program.endDate}>{formatProgramDate(program.endDate)}</time>
+    {program.finishedOn && <> · Finalizado el <time dateTime={program.finishedOn}>{formatProgramDate(program.finishedOn)}</time></>}
+  </>;
+}
+
+const labels: Record<'name' | DateFieldName, string> = { name: 'Nombre del programa', startDate: 'Fecha de inicio', endDate: 'Fecha de fin' };
 
 export function TrainingProgramPanel({ studentId, studentName, planId, disabled, route, onNavigate, onSavingChange }: {
   studentId: number;
@@ -17,12 +85,16 @@ export function TrainingProgramPanel({ studentId, studentName, planId, disabled,
   const [loading, setLoading] = useState(true),
     [loadError, setLoadError] = useState(''),
     [attempt, setAttempt] = useState(0);
-  const [input, setInput] = useState({ name: '', startDate: '', endDate: '' });
+  const [input, setInput] = useState({ name: '', startDate: '', endDate: '' }),
+    [copyRoutines, setCopyRoutines] = useState(true);
   const [fieldErrors, setFieldErrors] = useState<TrainingProgramFieldErrors>({});
   const [saving, setSaving] = useState(false),
     [message, setMessage] = useState(''),
-    [failed, setFailed] = useState(false);
+    [warning, setWarning] = useState(''),
+    [failed, setFailed] = useState(false),
+    [finishing, setFinishing] = useState(false);
   const operation = useRef<AbortController | null>(null);
+  const opened = useRef('');
   useEffect(() => () => {
     operation.current?.abort();
     onSavingChange(false);
@@ -40,7 +112,7 @@ export function TrainingProgramPanel({ studentId, studentName, planId, disabled,
       error => {
         if (!controller.signal.aborted) {
           setPrograms(null);
-          setLoadError(error instanceof Error ? error.message : 'No se pudo consultar el programa.');
+          setLoadError(error instanceof Error ? error.message : 'No se pudieron consultar los programas.');
         }
       },
     ).finally(() => {
@@ -60,45 +132,64 @@ export function TrainingProgramPanel({ studentId, studentName, planId, disabled,
       document.removeEventListener('visibilitychange', resume);
     };
   }, [studentId, planId, attempt]);
-  const back = () => onNavigate({ screen: 'student', studentId });
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const program = route.programId === undefined ? undefined : programs?.find(item => item.id === route.programId);
+  const editing = route.screen === 'program-form' && route.programId !== undefined;
+  const formKey = route.screen + '/' + (route.programId ?? '');
 
-    if (operation.current || disabled || loading || loadError || programs?.length !== 0) {
+  // Al abrir un formulario se cargan los datos una sola vez, para no pisar lo que se está escribiendo al recargar.
+  useEffect(() => {
+    if (!['program-form', 'renew-program', 'delete-program'].includes(route.screen)) {
+      opened.current = '';
+      setFinishing(false);
+
       return;
     }
 
-    const values = { ...input, startDate: parseProgramDate(input.startDate), endDate: parseProgramDate(input.endDate) };
-    const errors = getTrainingProgramFieldErrors(values);
-    setFieldErrors(errors);
+    if (programs === null || opened.current === formKey) {
+      return;
+    }
+
+    opened.current = formKey;
+    setFieldErrors({});
+    setFailed(false);
     setMessage('');
+    setWarning('');
+    setCopyRoutines(true);
+    setInput(route.screen === 'program-form' && program
+      ? { name: program.name, startDate: formatProgramDate(program.startDate), endDate: formatProgramDate(program.endDate) }
+      : { name: '', startDate: '', endDate: '' });
+  }, [route.screen, formKey, programs, program]);
 
-    if (Object.keys(errors).length) {
-      document.getElementById('program-' + Object.keys(errors)[0])?.focus();
+  const overview = () => onNavigate({ screen: 'student', studentId });
+  const detail = (programId: number) => onNavigate({ screen: 'program', studentId, programId });
+  const back = () => route.programId !== undefined && program ? detail(program.id) : overview();
 
-      return;
-    }
-
+  /** Ejecuta una operación de escritura y, al terminar, vuelve a consultar: puede haber activado otro programa. */
+  async function run<T>(action: (signal: AbortSignal) => Promise<T>, done: (result: T) => void) {
     const controller = new AbortController();
     operation.current = controller;
     setSaving(true);
     onSavingChange(true);
     setFailed(false);
+    setMessage('');
+    setWarning('');
 
     try {
-      const saved = await createTrainingProgram(studentId, planId, values, controller.signal);
+      const result = await action(controller.signal);
 
       if (!controller.signal.aborted) {
-        setPrograms([saved]);
-        setMessage('Programa creado.');
         onSavingChange(false);
-        back();
+        done(result);
       }
     } catch (error: unknown) {
       if (!controller.signal.aborted) {
         setFailed(true);
-        setMessage(error instanceof Error ? error.message : 'No se pudo confirmar la creación del programa.');
+        setMessage(error instanceof Error ? error.message : 'No se pudo confirmar el resultado.');
+
+        if (error instanceof TrainingProgramError && Object.keys(error.fieldErrors).length) {
+          setFieldErrors(error.fieldErrors);
+        }
       }
     } finally {
       operation.current = null;
@@ -112,149 +203,299 @@ export function TrainingProgramPanel({ studentId, studentName, planId, disabled,
     }
   }
 
-  const program = programs?.[0],
-    form = route.screen === 'program-form',
-    overview = route.screen === 'student';
+  const blocked = operation.current !== null || disabled || loading || Boolean(loadError) || programs === null;
 
-  return <section aria-label="Programa de entrenamiento" aria-busy={loading || saving}>
-    {form &&
-      <>
-        <button type="button" className="back" disabled={saving} onClick={back}>
-          <Icon name="back" />
-          {studentName}
-        </button>
-        <header className="page-head">
-          <div>
-            <h1 id="page-title" tabIndex={-1}>Crear programa</h1>
-            <p className="context">{studentName}</p>
-          </div>
-        </header>
-      </>}
-    {loading && programs === null && <p role="status" className="notice muted">Consultando programa…</p>}
+  function submitProgram(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (blocked || (editing && (!program || program.status === 'finished'))) {
+      return;
+    }
+
+    // La fecha de inicio de un programa activo no cambia: se envía la guardada.
+    const startDate = editing && program?.status === 'active' ? program.startDate : parseProgramDate(input.startDate);
+    const values = { name: input.name, startDate, endDate: parseProgramDate(input.endDate) };
+    const errors = getTrainingProgramFieldErrors(values);
+    setFieldErrors(errors);
+    setMessage('');
+
+    if (Object.keys(errors).length) {
+      document.getElementById('program-' + Object.keys(errors)[0])?.focus();
+
+      return;
+    }
+
+    void run(
+      signal => editing ? updateTrainingProgram(studentId, planId, program!.id, values, signal) : createTrainingProgram(studentId, planId, values, signal),
+      saved => {
+        setMessage(editing ? 'Programa actualizado.' : saved.status === 'active' ? 'Programa creado y activado.' : 'Programa creado. Se activará al llegar su fecha de inicio.');
+        detail(saved.id);
+      },
+    );
+  }
+
+  function submitRenewal(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (blocked || program?.status !== 'active') {
+      return;
+    }
+
+    const values = { name: input.name, endDate: parseProgramDate(input.endDate), copyRoutines };
+    const errors: TrainingProgramFieldErrors = {};
+
+    if ([...values.name.trim()].length < 1 || [...values.name.trim()].length > 200) errors.name = 'Ingresá entre 1 y 200 caracteres.';
+    if (!values.endDate) errors.endDate = 'Ingresá una fecha de fin válida.';
+    setFieldErrors(errors);
+    setMessage('');
+
+    if (Object.keys(errors).length) {
+      document.getElementById('program-' + Object.keys(errors)[0])?.focus();
+
+      return;
+    }
+
+    void run(signal => renewTrainingProgram(studentId, planId, program.id, values, signal), result => {
+      setMessage(`Programa renovado. «${result.previous.name}» quedó finalizado.`);
+
+      if (result.routinesWithoutExercises.length) {
+        setWarning('Estas rutinas se copiaron sin ejercicios y todavía no están listas para entrenar: ' + result.routinesWithoutExercises.join(', ') + '.');
+      }
+
+      detail(result.program.id);
+    });
+  }
+
+  function finish() {
+    if (blocked || program?.status !== 'active') {
+      return;
+    }
+
+    void run(signal => finishTrainingProgram(studentId, planId, program.id, signal), () => {
+      setFinishing(false);
+      setMessage('Programa finalizado. Si otro programa ya estaba en fecha, quedó activo.');
+    });
+  }
+
+  function remove() {
+    if (blocked || !program || program.status === 'finished') {
+      return;
+    }
+
+    void run(signal => deleteTrainingProgram(studentId, planId, program.id, signal), () => {
+      setMessage('Programa eliminado.');
+      overview();
+    });
+  }
+
+  const screen = route.screen;
+  const programScreen = ['program', 'routine', 'routine-form', 'catalog', 'exercise'].includes(screen);
+  const formScreen = ['program-form', 'renew-program', 'delete-program'].includes(screen);
+  const missing = route.programId !== undefined && programs !== null && !program && !loading;
+  const notice = message && <p role={failed ? 'alert' : 'status'} className={'notice ' + (failed ? 'text-danger' : 'text-brand')}>{message}</p>;
+  const loadNotice = <>
+    {loading && programs === null && <p role="status" className="notice muted">Consultando programas…</p>}
     {loadError &&
       <div className="notice">
         <p role="alert" className="text-danger">{loadError}</p>
-        <button
-          type="button"
-          className="secondary"
-          disabled={loading || disabled}
-          onClick={() => setAttempt(value => value + 1)}
-        >Reintentar</button>
+        <button type="button" className="secondary" disabled={loading || disabled} onClick={() => setAttempt(value => value + 1)}>Reintentar</button>
       </div>}
-    {message && (overview || form) &&
-      <p role={failed ? 'alert' : 'status'} className={'notice ' + (failed ? 'text-danger' : 'text-brand')}>{message}</p>}
-    {overview && program &&
-      <div className="program-line">
-        <div>
-          <p className="section-label">Programa</p>
-          <h2>{program.name}</h2>
-          <p><time dateTime={program.startDate}>{formatProgramDate(program.startDate)}</time> — <time dateTime={program.endDate}>{formatProgramDate(program.endDate)}</time></p>
-        </div>
-        <span className="status-label">Vigente</span>
-      </div>}
-    {!form && !loading && programs?.length === 0 &&
-      <div className="empty">
-        <h2>Sin programa</h2>
-        <p>Agregá el período de trabajo para comenzar con las rutinas.</p>
-        <button
-          type="button"
-          className="primary"
-          disabled={disabled}
-          onClick={() => onNavigate({ screen: 'program-form', studentId })}
-        ><Icon name="plus" />Crear programa</button>
-      </div>}
-    {form && programs !== null &&
-      <form onSubmit={submit} noValidate className="edit-form">
-        <fieldset disabled={saving || loading || disabled || programs.length > 0} className="form-fields">
-          <legend className="sr-only">Datos del programa</legend>
-          {(['name', 'startDate', 'endDate'] as const).map(field => <div key={field}>
-            <label htmlFor={'program-' + field}>
-              {field === 'name' ? 'Nombre del programa' : field === 'startDate' ? 'Fecha de inicio' : 'Fecha de fin'}
-            </label>
-            {field === 'name'
-              ? <input
-                id="program-name"
-                name={field}
-                required
-                value={input.name}
-                maxLength={200}
-                onChange={event => setInput(value => ({ ...value, name: event.target.value }))}
-                className="field"
-                aria-invalid={Boolean(fieldErrors.name)}
-                aria-describedby={fieldErrors.name ? 'program-name-error' : undefined}
-              />
-              :
-              <div className="date-field">
-                <input
-                  id={'program-' + field}
-                  name={field}
-                  type="text"
-                  inputMode="numeric"
-                  placeholder="dd/mm/aaaa"
-                  required
-                  value={input[field]}
-                  maxLength={10}
-                  onChange={event => setInput(value => ({ ...value, [field]: event.target.value }))}
-                  onBlur={() => {
-                    const date = parseProgramDate(input[field]);
+  </>;
 
-                    if (date) {
-                      setInput(value => ({ ...value, [field]: formatProgramDate(date) }));
-                    }
-                  }}
-                  className="field"
-                  aria-invalid={Boolean(fieldErrors[field])}
-                  aria-describedby={fieldErrors[field] ? 'program-' + field + '-error' : undefined}
-                />
-                <span className="date-picker">
-                  <svg
-                    className="icon"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <rect x="3" y="5" width="18" height="16" rx="2" />
-                    <path d="M16 3v4M8 3v4M3 11h18" />
-                  </svg>
-                </span>
-                <input
-                  className="date-calendar"
-                  type="date"
-                  value={parseProgramDate(input[field])}
-                  min={field === 'endDate' ? parseProgramDate(input.startDate) || '1000-01-01' : '1000-01-01'}
-                  max="9999-12-31"
-                  aria-label={field === 'startDate' ? 'Elegir fecha de inicio en el calendario' : 'Elegir fecha de fin en el calendario'}
-                  onChange={event => setInput(value => ({ ...value, [field]: formatProgramDate(event.target.value) }))}
-                  onClick={event => event.currentTarget.showPicker?.()}
-                  onKeyDown={event => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      event.currentTarget.showPicker?.();
-                    }
-                  }}
-                />
-              </div>}
-            {fieldErrors[field] && <p id={'program-' + field + '-error'} className="field-error">{fieldErrors[field]}</p>}
-          </div>)}
-        </fieldset>
-        <p className="notice muted small">Queda vigente al guardarlo, independientemente de las fechas.</p>
-        {program && <p role="alert" className="notice text-danger">Ya hay un programa. Volvé al alumno para consultar el resultado.</p>}
-        <div className="form-actions">
-          <button type="button" className="secondary" disabled={saving} onClick={back}>Cancelar</button>
-          <button
-            type="submit"
-            className="primary"
-            disabled={saving || loading || disabled || Boolean(loadError) || programs.length > 0}
-          >
-            {saving ? 'Guardando…' : 'Guardar programa'}
-          </button>
+  if (missing && (programScreen || formScreen)) {
+    return <section aria-label="Programa de entrenamiento">
+      <button type="button" className="back" onClick={overview}><Icon name="back" />{studentName}</button>
+      <div className="empty">
+        <h1 id="page-title" tabIndex={-1}>Programa no disponible</h1>
+        <p>Puede haberse eliminado. Volvé al alumno para ver sus programas.</p>
+        <button type="button" className="secondary" onClick={overview}>Volver al alumno</button>
+      </div>
+    </section>;
+  }
+
+  if (screen === 'student') {
+    return <section aria-label="Programas de entrenamiento" aria-busy={loading || saving}>
+      <div className="section-head">
+        <h2>Programas{programs && <span className="muted small"> · {programs.length}</span>}</h2>
+        <button type="button" className="primary" disabled={disabled || loading || programs === null} onClick={() => onNavigate({ screen: 'program-form', studentId })}>
+          <Icon name="plus" />Crear programa
+        </button>
+      </div>
+      {loadNotice}
+      {notice}
+      {!loading && programs?.length === 0 &&
+        <div className="empty">
+          <h3>Sin programas</h3>
+          <p>Agregá un período de trabajo para comenzar con las rutinas.</p>
+        </div>}
+      {programs && programs.length > 0 &&
+        <ul aria-label="Programas del plan" className="list">
+          {programs.map(item => <li key={item.id}>
+            <button type="button" className="routine-row" disabled={disabled} onClick={() => { setMessage(''); detail(item.id); }}>
+              <span className="row-copy">
+                <span className="row-title">{item.name}</span>
+                <span className="row-meta"><ProgramDates program={item} /></span>
+              </span>
+              <span className="status-label">{programStatusLabel[item.status]}</span>
+              <Icon name="chevron" />
+            </button>
+          </li>)}
+        </ul>}
+    </section>;
+  }
+
+  if (formScreen) {
+    const renewing = screen === 'renew-program', deleting = screen === 'delete-program';
+    const title = renewing ? 'Renovar programa' : deleting ? 'Eliminar programa' : editing ? 'Editar programa' : 'Crear programa';
+    // Las acciones solo se ofrecen en el estado que las admite; si cambió, se informa en lugar del formulario.
+    const allowed = !program ? !editing && !renewing && !deleting : renewing ? program.status === 'active' : program.status !== 'finished';
+
+    return <section aria-label="Programa de entrenamiento" aria-busy={loading || saving}>
+      <button type="button" className="back" disabled={saving} onClick={back}><Icon name="back" />{program ? program.name : studentName}</button>
+      <header className="page-head">
+        <div>
+          <h1 id="page-title" tabIndex={-1}>{title}</h1>
+          <p className="context">{studentName}{program && ' · ' + programStatusLabel[program.status]}</p>
         </div>
-      </form>}
-    {!form && program &&
+      </header>
+      {loadNotice}
+      {programs !== null && !allowed &&
+        <div className="notice">
+          <p role="alert" className="text-danger">
+            {program?.status === 'finished' ? 'El programa está finalizado y es de solo lectura.' : 'Solo se puede renovar el programa activo.'}
+          </p>
+          <button type="button" className="secondary" onClick={back}>Volver al programa</button>
+        </div>}
+      {notice}
+      {deleting && program && allowed &&
+        <div className="edit-form">
+          <h2>¿Eliminar {program.name}?</h2>
+          <p className="notice muted">
+            {program.status === 'active'
+              ? 'El programa activo se eliminará sin finalizarse y quedará en el historial del alumno. Si otro programa ya llegó a su fecha de inicio, se activará.'
+              : 'El programa se eliminará. Como nunca estuvo activo, no aparecerá en el historial.'}
+          </p>
+          <div className="form-actions">
+            <button type="button" className="secondary" disabled={saving} onClick={back}>Cancelar</button>
+            <button type="button" className="danger-button" disabled={saving || blocked} onClick={remove}>{saving ? 'Eliminando…' : 'Eliminar programa'}</button>
+          </div>
+        </div>}
+      {!deleting && programs !== null && allowed &&
+        <form onSubmit={renewing ? submitRenewal : submitProgram} noValidate className="edit-form">
+          <fieldset disabled={saving || loading || disabled} className="form-fields">
+            <legend className="sr-only">Datos del programa</legend>
+            {(renewing ? ['name', 'endDate'] as const : ['name', 'startDate', 'endDate'] as const).map(field => {
+              const fixedStart = field === 'startDate' && editing && program?.status === 'active';
+
+              return <div key={field}>
+                <label htmlFor={'program-' + field}>{labels[field]}</label>
+                {field === 'name'
+                  ? <input
+                    id="program-name"
+                    name="name"
+                    required
+                    value={input.name}
+                    maxLength={200}
+                    onChange={event => setInput(value => ({ ...value, name: event.target.value }))}
+                    className="field"
+                    aria-invalid={Boolean(fieldErrors.name)}
+                    aria-describedby={fieldErrors.name ? 'program-name-error' : undefined}
+                  />
+                  : <DateField
+                    id={'program-' + field}
+                    field={field}
+                    value={input[field]}
+                    min={field === 'endDate' ? renewing ? undefined : parseProgramDate(input.startDate) : undefined}
+                    error={fieldErrors[field]}
+                    disabled={fixedStart}
+                    onChange={next => setInput(value => ({ ...value, [field]: next }))}
+                  />}
+                {fixedStart && <p className="field-hint">La fecha de inicio de un programa activo no se puede modificar.</p>}
+                {fieldErrors[field] && <p id={'program-' + field + '-error'} className="field-error">{fieldErrors[field]}</p>}
+              </div>;
+            })}
+            {renewing &&
+              <div>
+                <label>
+                  <input type="checkbox" name="copyRoutines" checked={copyRoutines} onChange={event => setCopyRoutines(event.target.checked)} /> Copiar rutinas
+                </label>
+                <p className="field-hint">Copia las rutinas del programa actual con sus ejercicios, orden y recomendaciones.</p>
+              </div>}
+          </fieldset>
+          {renewing && <p className="notice muted small">«{program?.name}» se finalizará hoy y el nuevo programa comenzará hoy, ya activo.</p>}
+          {!renewing && !editing && <p className="notice muted small">Se activará al llegar su fecha de inicio, si el plan no tiene otro programa activo.</p>}
+          <div className="form-actions">
+            <button type="button" className="secondary" disabled={saving} onClick={back}>Cancelar</button>
+            <button type="submit" className="primary" disabled={saving || blocked}>
+              {saving ? 'Guardando…' : renewing ? 'Renovar programa' : 'Guardar programa'}
+            </button>
+          </div>
+        </form>}
+    </section>;
+  }
+
+  if (!programScreen) {
+    return null;
+  }
+
+  const readOnly = program?.status === 'finished';
+
+  return <section aria-label="Programa de entrenamiento" aria-busy={loading || saving}>
+    {screen === 'program' &&
+      <>
+        <button type="button" className="back" disabled={saving} onClick={overview}><Icon name="back" />{studentName}</button>
+        <header className="page-head">
+          <div>
+            <h1 id="page-title" tabIndex={-1}>{program?.name ?? 'Programa'}</h1>
+            <p className="context">{studentName}</p>
+          </div>
+          {program && program.status !== 'finished' &&
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Editar programa"
+              disabled={blocked || saving}
+              onClick={() => onNavigate({ screen: 'program-form', studentId, programId: program.id })}
+            ><Icon name="edit" /></button>}
+        </header>
+        {loadNotice}
+        {notice}
+        {warning && <p role="alert" className="notice text-danger">{warning}</p>}
+        {program &&
+          <div className="program-line">
+            <div>
+              <p className="section-label">Período</p>
+              <p><ProgramDates program={program} /></p>
+            </div>
+            <span className="status-label">{programStatusLabel[program.status]}</span>
+          </div>}
+        {readOnly && <p className="notice muted">El programa está finalizado: sus rutinas y ejercicios son de solo lectura.</p>}
+        {program?.status === 'active' &&
+          <div className="form-actions">
+            <button type="button" className="secondary" disabled={blocked || saving} onClick={() => setFinishing(true)}>Finalizar</button>
+            <button type="button" className="primary" disabled={blocked || saving} onClick={() => onNavigate({ screen: 'renew-program', studentId, programId: program.id })}>Renovar</button>
+          </div>}
+        {program && program.status !== 'finished' &&
+          <details className="plan-options">
+            <summary><Icon name="down" />Más opciones del programa</summary>
+            <button
+              type="button"
+              className="text-button danger"
+              disabled={blocked || saving}
+              onClick={() => onNavigate({ screen: 'delete-program', studentId, programId: program.id })}
+            >Eliminar programa</button>
+          </details>}
+        <Dialog open={finishing && program?.status === 'active'} title="Finalizar programa" busy={saving} onClose={() => setFinishing(false)}>
+          <p>«{program?.name}» quedará finalizado hoy y será de solo lectura. Si otro programa ya llegó a su fecha de inicio, se activará.</p>
+          {failed && message && <p role="alert" className="notice text-danger">{message}</p>}
+          <div className="form-actions">
+            <button type="button" className="secondary" disabled={saving} onClick={() => setFinishing(false)}>Cancelar</button>
+            <button type="button" className="danger-button" disabled={saving || blocked} onClick={finish}>{saving ? 'Finalizando…' : 'Finalizar programa'}</button>
+          </div>
+        </Dialog>
+      </>}
+    {screen !== 'program' && loadNotice}
+    {program &&
       <TrainingRoutinesPanel
         key={program.id}
         studentId={studentId}
@@ -262,6 +503,7 @@ export function TrainingProgramPanel({ studentId, studentName, planId, disabled,
         planId={planId}
         programId={program.id}
         programName={program.name}
+        readOnly={readOnly}
         disabled={disabled || loading || saving || Boolean(loadError)}
         route={route}
         onNavigate={onNavigate}

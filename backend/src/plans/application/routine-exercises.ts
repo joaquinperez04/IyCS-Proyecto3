@@ -3,7 +3,7 @@ import { ExerciseRepository } from '../domain/exercise.repository.js';
 import { ExerciseNotFoundError } from '../domain/exercise.js';
 import { RoutineExerciseRepository } from '../domain/routine-exercise.repository.js';
 import { validateRoutineExercise, type RoutineExerciseInput } from '../domain/routine-exercise.js';
-import { TrainingRoutineNotFoundError } from '../domain/training-routine.js';
+import { ROUTINE_NO_LONGER_READY, TrainingRoutineNotFoundError } from '../domain/training-routine.js';
 
 export class RoutineExercises {
   constructor(private readonly entries: RoutineExerciseRepository, private readonly catalog: ExerciseRepository, private readonly routines: TrainingRoutines) {}
@@ -25,6 +25,14 @@ export class RoutineExercises {
     const saved = await this.entries.update(routineId, id, validateRoutineExercise(input));
     if (!saved) throw new ExerciseNotFoundError();
     return saved;
+  }
+
+  /** Quita el ejercicio de la rutina; si era el último, informa que la rutina ya no está lista. */
+  async remove(trainerId: number, studentId: number, planId: number, programId: number, routineId: number, id: number): Promise<{ noLongerReady: boolean; message: string | null }> {
+    await this.authorize(trainerId, studentId, planId, programId, routineId);
+    const result = await this.entries.remove(routineId, id);
+    if (!result) throw new ExerciseNotFoundError();
+    return { noLongerReady: result.noLongerReady, message: result.noLongerReady ? ROUTINE_NO_LONGER_READY : null };
   }
 
   private async authorize(trainerId: number, studentId: number, planId: number, programId: number, routineId: number) {
