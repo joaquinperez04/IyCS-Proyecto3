@@ -32,3 +32,19 @@ npm.cmd run start:dev
 Acceso de prueba: **admin@example.test / Admin1234**, solo para desarrollo local. Si ya existe un administrador, conserva sus credenciales.
 
 Comprobación: `http://127.0.0.1:3000/health`. Detener con Ctrl+C.
+
+## Después de hacer pull
+
+Con el backend detenido:
+
+```powershell
+cd .\backend
+npm.cmd ci
+npm.cmd run db:migrate
+```
+
+`db:migrate` aplica solo las migraciones que faltan; se puede correr siempre. Si el backend falla por columnas o tablas inexistentes, falta correrlo.
+
+## Crear una migración
+
+Nunca modificar una migración que ya está en `develop`: crear una nueva en `src/infrastructure/database/migrations/` con el número siguiente, registrarla en `database.module.ts` y avisar al equipo.
