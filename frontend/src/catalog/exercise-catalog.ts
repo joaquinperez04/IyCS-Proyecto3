@@ -88,7 +88,7 @@ async function request(path: string, method: 'POST' | 'PUT' | 'DELETE', signal: 
       401: 'Tu sesión venció. Volvé a iniciar sesión.',
       403: 'No tenés permiso para modificar el catálogo.',
       404: 'El ejercicio ya no está disponible.',
-      409: 'El ejercicio está incluido en rutinas y no se puede eliminar. Quitalo de esas rutinas antes.',
+      409: 'El ejercicio está incluido en rutinas o en entrenamientos registrados y no se puede eliminar.',
     };
 
     throw new CatalogError(messages[response.status] ?? 'No se pudo guardar el catálogo. Intentá nuevamente.', response.status, fieldErrors, response.status >= 500);

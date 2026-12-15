@@ -1,0 +1,195 @@
+import { DataSource, QueryFailedError, type EntityManager } from 'typeorm';
+import type { MeasurementType } from '../../plans/domain/routine-exercise.js';
+import {
+  durationSeconds, WorkoutConflictError, WorkoutNotFoundError, type Workout, type WorkoutExercise, type WorkoutSet,
+  type WorkoutSetStatus, type WorkoutSourceExercise, type WorkoutSourceRoutine, type WorkoutStatus,
+} from '../domain/workout.js';
+import { WorkoutRepository, type WorkoutStartTransaction, type WorkoutsToday, type WorkoutTransaction } from '../domain/workout.repository.js';
+
+const decimal = (value: string | number | null) => value === null ? null : Number(value);
+type Row = Record<string, unknown>;
+
+function isDuplicate(error: unknown, index: string): boolean {
+  return error instanceof QueryFailedError && error.driverError.code === 'ER_DUP_ENTRY' && String(error.driverError.sqlMessage).includes(index);
+}
+
+export class TypeOrmWorkoutRepository extends WorkoutRepository {
+  constructor(private readonly db: DataSource) { super(); }
+
+  async withStudent<T>(studentId: number, action: (transaction: WorkoutStartTransaction) => Promise<T>): Promise<T> {
+    try {
+      return await this.db.transaction(async (manager) => {
+        // El mismo bloqueo que usan las solicitudes y la finalización de la vinculación: dos inicios
+        // simultáneos del mismo alumno se ordenan y el segundo ve el entrenamiento en curso del primero.
+        const [student] = await manager.query("SELECT id FROM users WHERE id = ? AND role = 'student' FOR UPDATE", [studentId]);
+        if (!student) throw new WorkoutNotFoundError();
+        return action({
+          // FOR SHARE espera a una finalización de la vinculación o a una baja del entrenador en curso.
+          hasTrainer: async () => (await manager.query('SELECT 1 FROM trainer_assignments WHERE student_id = ? FOR SHARE', [studentId])).length > 0,
+          hasInProgress: async () => (await manager.query("SELECT 1 FROM workouts WHERE student_id = ? AND status = 'in_progress'", [studentId])).length > 0,
+          activeRoutine: (routineId) => this.activeRoutine(manager, studentId, routineId),
+          completedOn: async (routineId, date) => (await manager.query(
+            "SELECT 1 FROM workouts WHERE student_id = ? AND routine_id = ? AND workout_date = ? AND status = 'completed'", [studentId, routineId, date])).length > 0,
+          insert: (source, date, startedAt) => this.insert(manager, studentId, source, date, startedAt),
+        });
+      });
+    } catch (error: unknown) {
+      // Última garantía de MySQL ante solicitudes concurrentes.
+      if (isDuplicate(error, 'UQ_workout_in_progress_student')) throw new WorkoutConflictError('in-progress');
+      throw error;
+    }
+  }
+
+  async withWorkout<T>(studentId: number, workoutId: number, action: (transaction: WorkoutTransaction) => Promise<T>): Promise<T> {
+    try {
+      return await this.db.transaction(async (manager) => {
+        // Filtrar por alumno impide operar sobre entrenamientos ajenos sin revelar si existen.
+        const [workout] = await manager.query('SELECT id, status FROM workouts WHERE id = ? AND student_id = ? FOR UPDATE', [workoutId, studentId]);
+        if (!workout) throw new WorkoutNotFoundError();
+        const findSet = async (setId: number) => {
+          const [row] = await manager.query(`
+            SELECT s.id, s.workout_exercise_id AS workoutExerciseId, s.set_number AS setNumber, (s.set_number > e.set_count) AS extra,
+                   e.measurement_type AS measurementType
+            FROM workout_sets s JOIN workout_exercises e ON e.id = s.workout_exercise_id
+            WHERE s.id = ? AND e.workout_id = ?
+          `, [setId, workoutId]);
+          return row ? { ...row, extra: Number(row.extra) === 1 } : null;
+        };
+        return action({
+          status: workout.status as WorkoutStatus,
+          findSet,
+          findExercise: async (id) => {
+            const [row] = await manager.query('SELECT id, measurement_type AS measurementType FROM workout_exercises WHERE id = ? AND workout_id = ?', [id, workoutId]);
+            return row ?? null;
+          },
+          updateSet: async (setId, record) => {
+            await manager.query('UPDATE workout_sets SET status = ?, repetitions = ?, duration_seconds = ?, weight_kg = ? WHERE id = ?',
+              [record.status, record.repetitions, record.durationSeconds, record.weightKg, setId]);
+          },
+          addSet: async (workoutExerciseId, record) => {
+            const [{ last }] = await manager.query('SELECT COALESCE(MAX(set_number), 0) AS last FROM workout_sets WHERE workout_exercise_id = ?', [workoutExerciseId]);
+            await manager.query('INSERT INTO workout_sets (workout_exercise_id, set_number, status, repetitions, duration_seconds, weight_kg) VALUES (?, ?, ?, ?, ?, ?)',
+              [workoutExerciseId, Number(last) + 1, record.status, record.repetitions, record.durationSeconds, record.weightKg]);
+          },
+          removeSet: async (set) => {
+            await manager.query('DELETE FROM workout_sets WHERE id = ?', [set.id]);
+            // En orden ascendente para respetar la unicidad del número de serie dentro del ejercicio.
+            await manager.query('UPDATE workout_sets SET set_number = set_number - 1 WHERE workout_exercise_id = ? AND set_number > ? ORDER BY set_number ASC',
+              [set.workoutExerciseId, set.setNumber]);
+          },
+          setComment: async (comment) => { await manager.query('UPDATE workouts SET comment = ? WHERE id = ?', [comment, workoutId]); },
+          close: async (status, endedAt) => {
+            await manager.query(`
+              UPDATE workout_sets s JOIN workout_exercises e ON e.id = s.workout_exercise_id
+              SET s.status = 'not_done' WHERE e.workout_id = ? AND s.status = 'pending'
+            `, [workoutId]);
+            await manager.query('UPDATE workouts SET status = ?, ended_at = ? WHERE id = ?', [status, endedAt, workoutId]);
+          },
+        });
+      });
+    } catch (error: unknown) {
+      if (isDuplicate(error, 'UQ_workout_completed_routine_day')) throw new WorkoutConflictError('completed-today');
+      throw error;
+    }
+  }
+
+  async find(studentId: number, workoutId: number): Promise<Workout | null> {
+    const [row]: Row[] = await this.db.query(`
+      SELECT id, program_id AS programId, routine_id AS routineId, routine_name AS routineName, routine_description AS routineDescription,
+             routine_position AS routinePosition, status, workout_date AS workoutDate, started_at AS startedAt, ended_at AS endedAt, comment
+      FROM workouts WHERE id = ? AND student_id = ?
+    `, [workoutId, studentId]);
+    if (!row) return null;
+    const exercises: Row[] = await this.db.query(`
+      SELECT id, position, exercise_id AS exerciseId, exercise_name AS exerciseName, measurement_type AS measurementType, set_count AS setCount,
+             recommended_repetitions AS recommendedRepetitions, recommended_duration_seconds AS recommendedDurationSeconds,
+             recommended_weight_kg AS recommendedWeightKg, rest_seconds AS restSeconds, recommended_rir AS recommendedRir
+      FROM workout_exercises WHERE workout_id = ? ORDER BY position
+    `, [workoutId]);
+    const sets: Row[] = await this.db.query(`
+      SELECT s.id, s.workout_exercise_id AS workoutExerciseId, s.set_number AS setNumber, s.status, s.repetitions,
+             s.duration_seconds AS durationSeconds, s.weight_kg AS weightKg
+      FROM workout_sets s JOIN workout_exercises e ON e.id = s.workout_exercise_id
+      WHERE e.workout_id = ? ORDER BY s.workout_exercise_id, s.set_number
+    `, [workoutId]);
+    const startedAt = row.startedAt as Date, endedAt = row.endedAt as Date | null;
+    return {
+      id: row.id as number, programId: row.programId as number, routineId: row.routineId as number,
+      routineName: row.routineName as string, routineDescription: row.routineDescription as string | null, routinePosition: row.routinePosition as number,
+      status: row.status as WorkoutStatus, workoutDate: row.workoutDate as string,
+      startedAt: startedAt.toISOString(), endedAt: endedAt ? endedAt.toISOString() : null, durationSeconds: durationSeconds(startedAt, endedAt),
+      comment: row.comment as string | null,
+      exercises: exercises.map((exercise): WorkoutExercise => ({
+        id: exercise.id as number, position: exercise.position as number, exerciseId: exercise.exerciseId as number,
+        exerciseName: exercise.exerciseName as string, measurementType: exercise.measurementType as MeasurementType,
+        setCount: exercise.setCount as number, recommendedRepetitions: exercise.recommendedRepetitions as number | null,
+        recommendedDurationSeconds: exercise.recommendedDurationSeconds as number | null,
+        recommendedWeightKg: decimal(exercise.recommendedWeightKg as string | null), restSeconds: exercise.restSeconds as number | null,
+        recommendedRir: exercise.recommendedRir as number | null,
+        sets: sets.filter((set) => set.workoutExerciseId === exercise.id).map((set): WorkoutSet => ({
+          id: set.id as number, setNumber: set.setNumber as number, extra: (set.setNumber as number) > (exercise.setCount as number),
+          status: set.status as WorkoutSetStatus, repetitions: set.repetitions as number | null,
+          durationSeconds: set.durationSeconds as number | null, weightKg: decimal(set.weightKg as string | null),
+        })),
+      })),
+    };
+  }
+
+  async today(studentId: number, date: string): Promise<WorkoutsToday> {
+    const [current] = await this.db.query("SELECT id FROM workouts WHERE student_id = ? AND status = 'in_progress'", [studentId]);
+    const completed: { routineId: number }[] = await this.db.query(
+      "SELECT DISTINCT routine_id AS routineId FROM workouts WHERE student_id = ? AND workout_date = ? AND status = 'completed' ORDER BY routine_id", [studentId, date]);
+    return { inProgress: current ? await this.find(studentId, current.id) : null, completedRoutineIds: completed.map((row) => row.routineId) };
+  }
+
+  /**
+   * Lee la rutina en el programa activo del plan vigente con bloqueos compartidos, en el mismo orden que
+   * la edición de la planificación (plan → programa → rutina → ejercicios). Así la copia no puede
+   * mezclar un estado anterior y uno posterior a un cambio del entrenador.
+   */
+  private async activeRoutine(manager: EntityManager, studentId: number, routineId: number): Promise<WorkoutSourceRoutine | null> {
+    const [plan] = await manager.query('SELECT id FROM training_plans WHERE student_id = ? AND deleted_at IS NULL FOR SHARE', [studentId]);
+    if (!plan) return null;
+    const [program] = await manager.query("SELECT id FROM training_programs WHERE plan_id = ? AND status = 'active' AND deleted_at IS NULL FOR SHARE", [plan.id]);
+    if (!program) return null;
+    const [routine] = await manager.query(
+      'SELECT id, name, description, position, (ready_at IS NOT NULL) AS ready FROM training_routines WHERE id = ? AND program_id = ? FOR SHARE', [routineId, program.id]);
+    if (!routine) return null;
+    const exercises: Row[] = await manager.query(`
+      SELECT e.id AS routineExerciseId, e.exercise_id AS exerciseId, x.name AS exerciseName, e.measurement_type AS measurementType,
+             e.set_count AS setCount, e.recommended_repetitions AS recommendedRepetitions,
+             e.recommended_duration_seconds AS recommendedDurationSeconds, e.recommended_weight_kg AS recommendedWeightKg,
+             e.rest_seconds AS restSeconds, e.recommended_rir AS recommendedRir
+      FROM routine_exercises e JOIN exercises x ON x.id = e.exercise_id
+      WHERE e.routine_id = ? ORDER BY e.id FOR SHARE
+    `, [routineId]);
+    return {
+      programId: program.id, routineId: routine.id, name: routine.name, description: routine.description, position: routine.position,
+      ready: Number(routine.ready) === 1,
+      exercises: exercises.map((entry) => ({ ...entry, recommendedWeightKg: decimal(entry.recommendedWeightKg as string | null) }) as WorkoutSourceExercise),
+    };
+  }
+
+  private async insert(manager: EntityManager, studentId: number, source: WorkoutSourceRoutine, date: string, startedAt: Date): Promise<number> {
+    const { insertId: workoutId }: { insertId: number } = await manager.query(`
+      INSERT INTO workouts (student_id, program_id, routine_id, routine_name, routine_description, routine_position, status, workout_date, started_at)
+      VALUES (?, ?, ?, ?, ?, ?, 'in_progress', ?, ?)
+    `, [studentId, source.programId, source.routineId, source.name, source.description, source.position, date, startedAt]);
+    for (const [index, entry] of source.exercises.entries()) {
+      // La posición conserva el orden de la rutina (por id) aunque luego se quiten o agreguen ejercicios.
+      const { insertId: exerciseId }: { insertId: number } = await manager.query(`
+        INSERT INTO workout_exercises (workout_id, position, routine_exercise_id, exercise_id, exercise_name, measurement_type, set_count,
+          recommended_repetitions, recommended_duration_seconds, recommended_weight_kg, rest_seconds, recommended_rir)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `, [workoutId, index + 1, entry.routineExerciseId, entry.exerciseId, entry.exerciseName, entry.measurementType, entry.setCount,
+        entry.recommendedRepetitions, entry.recommendedDurationSeconds, entry.recommendedWeightKg, entry.restSeconds, entry.recommendedRir]);
+      // Una fila pendiente por serie prescrita, en bloques para no superar el límite de parámetros.
+      for (let first = 1; first <= entry.setCount; first += 1000) {
+        const numbers = Array.from({ length: Math.min(1000, entry.setCount - first + 1) }, (_, offset) => first + offset);
+        await manager.query(`INSERT INTO workout_sets (workout_exercise_id, set_number) VALUES ${numbers.map(() => '(?, ?)').join(', ')}`,
+          numbers.flatMap((number) => [exerciseId, number]));
+      }
+    }
+    return workoutId;
+  }
+}

@@ -84,45 +84,124 @@ Registro de las decisiones técnicas tomadas durante la implementación. Las reg
 - **Migraciones 012 y 013.** Son retomables como la 008: cada paso consulta `information_schema` antes de ejecutarse. La 012 numera las rutinas existentes por id dentro de cada programa y marca como listas las que ya tienen ejercicios, mientras no exista la unicidad final. Además agrega un índice propio `IDX_training_routine_program` para la clave foránea, de modo que la unicidad `(program_id, position)` pueda quitarse y recrearse sin depender de ella.
 - **Tests del backend en serie.** `npm test` usa `--test-concurrency=1`: los tests de migraciones modifican el esquema de la base compartida y, corriendo en paralelo con otros archivos, producían fallas intermitentes.
 
+## Catálogo, vinculación y baja de entrenadores (US-018 a US-020)
+
+Se adelantaron a la etapa 8 porque no dependen de los entrenamientos.
+
+- **Catálogo (US-018).** El administrador consulta, crea, modifica y elimina ejercicios con `GET/POST/PUT/DELETE users/exercises`; la consulta también la usa el entrenador.
+  - Un ejercicio tiene nombre, grupo muscular (`bodyPart`), equipamiento, músculo objetivo (`target`) e instrucciones, que cumplen el papel de descripción.
+  - Los ejercicios cargados a mano usan el origen `admin`, así la importación del catálogo no los pisa.
+  - No se elimina un ejercicio incluido en rutinas: el chequeo se hace en una transacción y responde 409.
+- **Finalizar la vinculación (US-019).** El alumno usa `DELETE users/trainer-assignments/current` y el entrenador, `DELETE users/trainer-assignments/:studentId`. Solo se elimina el vínculo: el plan, los programas y las rutinas del alumno se conservan, y el entrenador pierde el acceso a ellos.
+- **Baja de entrenadores (US-020).** El administrador los lista con `GET users/trainer-accounts` y los da de baja con `POST users/trainer-accounts/:id/disable`.
+  - La baja es lógica (`users.disabled_at`, migración 014): se deshabilita la cuenta, se finalizan sus vinculaciones, se cancelan sus solicitudes pendientes y se cierran sus sesiones.
+  - Una cuenta dada de baja no puede iniciar sesión (403). El aviso se da solo después de verificar la contraseña, para no revelar el estado de cuentas ajenas. Si tenía una sesión abierta, se trata como no autenticada (401).
+
+## Registrar entrenamiento (etapa 5, US-015)
+
+### Base de datos (migración 015)
+
+- **`workouts`:** un entrenamiento por ejecución de una rutina. Guarda una copia de la rutina (`routine_name`, `routine_description`, `routine_position`), el programa (`program_id`), el estado (`in_progress`/`completed`/`abandoned`), el día del gimnasio en que se inició (`workout_date`), `started_at`, `ended_at` y un comentario general opcional.
+  - `routine_id` identifica la rutina de origen **sin clave foránea**: las rutinas se eliminan físicamente y el entrenamiento debe conservarse.
+  - Dos columnas generadas con UNIQUE garantizan las reglas aun con solicitudes concurrentes: `in_progress_student_id` (un solo entrenamiento en curso por alumno) y `completed_routine_id` + `workout_date` (una rutina se completa una sola vez por día; los abandonos no cuentan).
+  - CHECK: estados válidos y `ended_at` presente si y solo si el entrenamiento ya no está en curso.
+- **`workout_exercises`:** copia de cada ejercicio de la rutina con toda su prescripción (`set_count`, tipo de medida, repeticiones o duración, peso, descanso y RIR), su orden (`position`, tomado del orden por id de la rutina) y el nombre del ejercicio al iniciar. La FK al catálogo es RESTRICT.
+- **`workout_sets`:** una fila por serie, numerada 1..N dentro del ejercicio. Al iniciar se crean pendientes las series prescritas; una serie con `set_number > set_count` es adicional.
+  - CHECK: solo una serie `done` tiene resultados, y por repeticiones o por duración, nunca ambas.
+- La migración usa `CREATE TABLE IF NOT EXISTS`, que en MySQL 8 es atómico, así que se puede volver a correr.
+
+### Reglas y concurrencia
+
+- **Iniciar** (`POST users/me/workouts`, body `{ routineId }`): primero se activa el programa que ya llegó a su fecha, igual que al consultar la planificación. Después, en una transacción que bloquea la fila del alumno (el mismo bloqueo que usan las solicitudes y la finalización de la vinculación), se comprueba en este orden:
+  1. que tenga un entrenador vinculado (`FOR SHARE`, que espera a una finalización o a una baja en curso);
+  2. que no tenga otro entrenamiento en curso;
+  3. que la rutina sea del programa activo de su plan vigente; si no, 404;
+  4. que la rutina esté lista;
+  5. que no la haya completado hoy.
+- La copia de la planificación se lee con bloqueos compartidos en el orden plan → programa → rutina → ejercicios, el mismo que usa la edición del entrenador, para no copiar un estado intermedio.
+- **Registrar series:** cada serie se guarda al registrarla, con su estado `done` (con resultados), `not_done` o `pending`. Los valores pueden diferir de la recomendación: solo se valida que correspondan al tipo de medida. El peso es opcional en ambos tipos.
+- **Series adicionales:** se agregan ya realizadas, a continuación de las existentes, sin cambiar `set_count`. Se pueden quitar mientras el entrenamiento está en curso, y las siguientes se renumeran. Las prescritas no se quitan: se marcan como no realizadas.
+- **Cerrar** (`complete` o `abandon`): las series pendientes pasan a `not_done` y se registra `ended_at`. La duración se calcula como `ended_at − started_at`; en un abandono, hasta el momento del abandono (punto H).
+- Todas las escrituras bloquean el entrenamiento filtrando por alumno y exigen que siga en curso; si no, responden 409 con `code: 'not-in-progress'`. Un entrenamiento de otro alumno responde 404, sin revelar que existe.
+- La planificación puede cambiar, finalizarse o eliminarse después de iniciado el entrenamiento: el entrenamiento conserva su copia.
+- US-018 también impide eliminar un ejercicio usado en entrenamientos (409). Por eso el mensaje ahora menciona «rutinas o entrenamientos registrados».
+
+### API
+
+Todas las rutas son del alumno, en `users/me/workouts`, y la identidad sale siempre de la sesión:
+
+- `GET today`: `{ inProgress, completedRoutineIds }`. Devuelve el entrenamiento en curso aunque se haya iniciado otro día, para retomarlo.
+- `GET :id`: un entrenamiento propio, con sus ejercicios y series.
+- `POST ` (201), `PUT :id/sets/:setId`, `POST :id/exercises/:workoutExerciseId/sets` (201), `DELETE :id/sets/:setId`, `PUT :id/comment`, `POST :id/complete` y `POST :id/abandon` (200). Todas devuelven el entrenamiento actualizado.
+- Errores: dato inválido → 400 con `fieldErrors`; rutina, entrenamiento o serie inexistente o ajeno → 404; conflicto → 409 con un `code` (`no-trainer`, `routine-not-ready`, `in-progress`, `completed-today`, `not-in-progress`, `not-extra`). El frontend muestra su propio mensaje para cada código.
+
+### Interfaz
+
+- En «Mi plan» aparece «Entrenamiento en curso» con el botón «Retomar», y las rutinas completadas hoy se marcan como tales.
+- En la rutina se ofrece «Iniciar entrenamiento», «Retomar entrenamiento», o un aviso si está completada hoy o no está lista.
+- La pantalla del entrenamiento (`#my-workout/:id`) muestra el tiempo transcurrido, el avance sobre las series prescritas y cada ejercicio con lo indicado.
+  - Cada serie se registra con sus valores, que vienen precargados con lo recomendado, o se marca «No la hice». Después se puede corregir o volver a dejar pendiente.
+  - También permite agregar o quitar series adicionales, escribir el comentario general, finalizar y abandonar. Finalizar y abandonar piden confirmación e informan cuántas series pendientes quedarán como no realizadas.
+  - Un entrenamiento cerrado se ve en solo lectura.
+- **Temporizador de descanso:** al registrar una serie de un ejercicio con descanso indicado, se muestra una cuenta regresiva que se puede saltar. Es solo de la interfaz y no se guarda.
+- Como cada serie se guarda al registrarla, si se cierra la aplicación o se pierde la conexión, lo confirmado no se pierde y el entrenamiento se retoma desde «Mi plan» o recargando su dirección.
+
+### Decisiones pendientes (no definidas por las historias)
+
+Se implementó lo mínimo indicado entre paréntesis; conviene confirmarlo:
+
+1. **Fin de la vinculación con un entrenamiento en curso:** que haya entrenador solo se exige al iniciar. Si la vinculación se finaliza (US-019) o se da de baja al entrenador (US-020) durante el entrenamiento, el alumno puede seguir registrándolo y cerrarlo. *(Sin cambios en el entrenamiento en curso.)*
+2. **Programa finalizado, renovado o eliminado durante el entrenamiento:** el entrenamiento sigue y conserva su copia. *(Sin cambios en el entrenamiento en curso.)*
+3. **Entrenamiento que cruza la medianoche, o que queda abierto varios días:** el día del entrenamiento es el del inicio, también para «una rutina completada por día». No hay cierre automático por tiempo. *(Queda en curso hasta que el alumno lo cierre.)*
+4. **Comentarios por ejercicio:** el criterio de la US-015 menciona comentarios «sobre el entrenamiento o sobre un ejercicio», pero el pedido de implementación indica un solo comentario general. *(Solo comentario general; si se quiere por ejercicio, la tabla `workout_exercises` admite agregar la columna sin cambiar el resto.)*
+5. **RIR real:** no se registra el RIR alcanzado, solo el prescrito. *(No pedido.)*
+6. **Asistencia:** la US-015 dice que al iniciar se registra la asistencia. Se toma `workouts.started_at` como registro de asistencia (alumno + día, en la franja de su primer inicio, punto H) y no se creó una tabla aparte. US-022 debe confirmar que le alcanza.
+7. **Límite de series adicionales:** solo el técnico de la columna (65535). *(No hay regla de negocio.)*
+
 ## Detalles definidos a criterio técnico (punto H)
 
 Los marcados como pendientes se aplicarán en la etapa correspondiente.
 
-- La duración de un entrenamiento abandonado se calcula hasta el momento del abandono. *(Etapa de entrenamientos.)*
-- La clave foránea de los entrenamientos al catálogo de ejercicios es RESTRICT: US-018 impide borrar un ejercicio usado en rutinas o entrenamientos. *(Migración 014.)*
+- La duración de un entrenamiento abandonado se calcula hasta el momento del abandono. *(Aplicado en la etapa 5.)*
+- La clave foránea de los entrenamientos al catálogo de ejercicios es RESTRICT: US-018 impide borrar un ejercicio usado en rutinas o entrenamientos. *(Aplicado en la migración 015.)*
 - Los ejercicios de una rutina se ordenan por id, sin columna de posición. La copia de rutinas al renovar respeta ese orden.
 - Con 1 repetición, el 1RM es el mismo peso levantado. *(Progreso.)*
 - Cada asistencia (alumno + día) se ubica en la franja horaria de su primer inicio. *(Reportes.)*
 
 ## Estado actual y próximos pasos
 
-Estado al cierre de la etapa 4 (14/12/2026).
+Estado al cierre de la etapa 5 (14/12/2026).
 
 ### Historias de usuario
 
-- **Completas:** US-001 a US-007 y US-009 a US-014.
-- **Parcial:** US-008. La lista de alumnos vinculados y su plan están hechos; faltan los entrenamientos realizados y el progreso del alumno, que dependen de US-015 a US-017.
-- **Pendientes:** US-015 a US-023, salvo lo indicado para US-008.
+- **Completas:** US-001 a US-007, US-009 a US-015 y US-018 a US-020. En US-015, el comentario es solo general (ver las decisiones pendientes de la etapa 5).
+- **Parcial:** US-008. La lista de alumnos vinculados y su plan están hechos; faltan los entrenamientos realizados y el progreso del alumno, que dependen de US-016 y US-017.
+- **Pendientes:** US-016, US-017, US-021, US-022 y US-023. De US-023 ya está cubierto que un programa vencido siga activo hasta renovarse o finalizarse (US-010); faltan las notificaciones.
 
-Hay criterios que ya están cubiertos en el diseño, pero recién se podrán probar cuando existan los entrenamientos:
+Los criterios de US-010 y US-013 se ajustaron al comportamiento implementado:
 
-- **US-009 y US-010:** al eliminar un plan o un programa se conserva el historial de entrenamientos. La eliminación es lógica.
-- **US-011:** solo se pueden iniciar rutinas listas. El estado «lista» ya existe; la restricción se aplica al iniciar un entrenamiento (etapa 5).
+- **US-010:** un programa inactivo se puede modificar por completo; uno activo, salvo su fecha de inicio; uno finalizado es de solo lectura.
+- **US-013:** todas las series de un ejercicio comparten las mismas indicaciones (repeticiones o duración, peso, RIR y descanso). Se configura la cantidad de series, no cada serie por separado. US-015 y US-021 registran y comparan cada serie realizada contra esa prescripción común.
+
+Con la etapa 5 quedaron probados los criterios que dependían de los entrenamientos:
+
+- **US-009 y US-010:** al eliminar un plan o un programa se conservan los entrenamientos realizados.
+- **US-011:** solo se pueden iniciar rutinas listas.
 
 ### Orden de trabajo que sigue
 
-1. **Etapa 5:** US-015, registrar entrenamiento (migración 014).
-2. **Etapa 6:** US-016 (historial de entrenamientos), US-017 (progreso) y lo que falta de US-008.
-3. **Etapa 7:** US-021, cumplimiento de los alumnos.
-4. **Etapa 8:** US-019, US-020, US-018, US-022 y US-023.
+1. **Etapa 6:** US-016 (historial de entrenamientos), US-017 (progreso) y lo que falta de US-008. Leen `workouts`, `workout_exercises` y `workout_sets` sin cambiar su estructura:
+   - el historial lista los entrenamientos cerrados (`completed`/`abandoned`) con su copia de la rutina;
+   - el progreso agrupa las series `done` por `exercise_id`;
+   - el volumen es la suma de repeticiones × peso de las series realizadas.
+2. **Etapa 7:** US-021, cumplimiento de los alumnos. Compara cada serie prescrita (`set_number <= set_count`) contra la prescripción común del ejercicio. Las `not_done` cuentan 0 % y las adicionales no entran en el cálculo.
+3. **Etapa 8:** US-022 y US-023 (US-018, US-019 y US-020 ya están hechas).
 
-**Restricción vigente:** la asistencia de entrenadores sigue pendiente. No se implementa ni se agrega la migración 015 hasta llegar a US-022, donde las métricas de asistencia se hacen sin la parte de entrenadores.
-
-Para la etapa 5 ya están definidos los detalles de la sección «Detalles definidos a criterio técnico (punto H)»: duración del entrenamiento abandonado, FK RESTRICT al catálogo, orden de los ejercicios, 1RM con 1 repetición y franja horaria de la asistencia.
+**Restricción vigente:** la asistencia de entrenadores sigue pendiente. No se implementa ni se agrega la migración 016 hasta llegar a US-022, donde las métricas de asistencia se hacen sin la parte de entrenadores.
 
 ### Puesta en marcha y pruebas
 
-1. **Base de datos:** levantar MySQL con Docker (`compose.yaml`). En `backend`, correr `npm run db:migrate`; aplica las migraciones pendientes, incluidas la 011, la 012 y la 013. Todas se pueden volver a correr si se interrumpen.
+1. **Base de datos:** levantar MySQL con Docker (`compose.yaml`). En `backend`, correr `npm run db:migrate`; aplica las migraciones pendientes, incluidas de la 011 a la 015. Todas se pueden volver a correr si se interrumpen.
 2. **Backend:**
    - `npm test` compila y corre `test/*.test.cjs` contra la base de desarrollo, un archivo por vez (`--test-concurrency=1`); tarda unos 2 minutos.
    - Las cuentas de prueba usan el dominio `@example.test` y se borran al terminar.

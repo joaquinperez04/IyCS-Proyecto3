@@ -35,6 +35,9 @@ export class TypeOrmExerciseRepository extends ExerciseRepository {
       if (!exercise) return 'not-found';
       const [used] = await manager.query('SELECT 1 FROM routine_exercises WHERE exercise_id = ? LIMIT 1', [id]);
       if (used) return 'in-use';
+      // Los entrenamientos registrados también conservan la referencia al catálogo (US-015).
+      const [trained] = await manager.query('SELECT 1 FROM workout_exercises WHERE exercise_id = ? LIMIT 1', [id]);
+      if (trained) return 'in-use';
       try {
         await manager.query('DELETE FROM exercises WHERE id = ?', [id]);
       } catch (error: unknown) {

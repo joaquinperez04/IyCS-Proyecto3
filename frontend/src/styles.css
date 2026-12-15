@@ -224,6 +224,26 @@
   .student-exercise { padding:20px 16px; border:1px solid var(--line); border-radius:12px; background:var(--color-panel); }
   .student-exercise-summary { margin-top:12px; font-size:18px; font-weight:600; font-variant-numeric:tabular-nums; }
   .student-exercise .exercise-description { margin:16px 0 0; }
+  .workout-banner { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+  .workout-banner > div { min-width:0; }
+  .workout-start { margin:0 0 24px; }
+  .workout-progress { margin:-8px 0 20px; font-size:15px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .workout .student-exercise h2 { font-size:17px; }
+  .workout-sets { display:grid; gap:10px; list-style:none; margin:16px 0 0; padding:0; }
+  .workout-set { padding:14px; border:1px solid var(--line); border-radius:10px; background:var(--color-page); }
+  .workout-set[data-status="done"] { border-color:var(--color-edge); }
+  .workout-set-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .workout-set-title { font-size:15px; font-weight:650; }
+  .set-status { color:var(--color-muted); font-size:13px; font-variant-numeric:tabular-nums; text-align:right; }
+  .set-status.done { color:var(--color-brand); font-weight:650; }
+  .set-form { margin-top:12px; }
+  .set-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+  .set-fields .field { min-height:46px; font-variant-numeric:tabular-nums; }
+  .workout-set .request-actions { margin-top:12px; }
+  .add-set { margin-top:12px; }
+  .workout-comment { margin-top:32px; }
+  .rest-timer { position:sticky; bottom:84px; z-index:16; display:flex; align-items:center; justify-content:space-between; gap:16px; margin-top:20px; padding:14px 16px; border:1px solid var(--color-brand); border-radius:12px; background:var(--color-panel); }
+  .rest-time { font-size:26px; font-weight:760; font-variant-numeric:tabular-nums; }
 
   .exercise-dialog { position:fixed; inset:0; width:640px; max-width:calc(100% - 40px); max-height:calc(100dvh - 64px); margin:auto; padding:0; border:1px solid var(--color-edge); border-radius:18px; background:var(--color-page); color:var(--color-body); overflow:auto; overscroll-behavior:contain; }
   .exercise-dialog::backdrop { background:rgb(3 21 17 / .52); }

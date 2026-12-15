@@ -3,7 +3,12 @@ import { test } from 'node:test';
 import { parseStudentRoute, studentHref } from '../src/plans/student-navigation.ts';
 
 test('el recorrido del alumno conserva la rutina propia al volver o recargar', () => {
-  for (const hash of ['#home', '#trainers', '#settings', '#my-routine/5', '#my-routine/4294967295', '#my-history', '#my-history/7']) assert.equal(studentHref(parseStudentRoute(hash)), hash);
+  for (const hash of ['#home', '#trainers', '#settings', '#my-routine/5', '#my-routine/4294967295', '#my-history', '#my-history/7', '#my-workout/30']) assert.equal(studentHref(parseStudentRoute(hash)), hash);
+});
+
+test('US-015: el entrenamiento en curso se retoma desde su dirección', () => {
+  assert.deepEqual(parseStudentRoute('#my-workout/30'), { screen: 'workout', workoutId: 30 });
+  for (const hash of ['#my-workout', '#my-workout/', '#my-workout/0', '#my-workout/x', '#my-workout/30/1', '#workout/30']) assert.deepEqual(parseStudentRoute(hash), { screen: 'home' }, hash);
 });
 
 test('las rutas ajenas al recorrido del alumno o con identificadores inválidos regresan a Inicio', () => {

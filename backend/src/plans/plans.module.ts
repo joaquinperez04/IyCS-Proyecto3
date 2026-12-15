@@ -31,6 +31,8 @@ import { StudentPlanningController } from './presentation/student-planning.contr
 
 @Module({
   imports: [ConfigModule, UsersModule, ClockModule],
+  // La planificación vigente del alumno se reutiliza al iniciar entrenamientos (US-015).
+  exports: [StudentPlanning],
   controllers: [PlansController, TrainingProgramsController, ProgramHistoryController, TrainingRoutinesController, ExercisesController, RoutineExercisesController, StudentPlanningController],
   providers: [
     { provide: StudentPlanning, inject: [TrainingPlanRepository, TrainingProgramRepository, TrainingRoutineRepository, RoutineExerciseRepository, Clock], useFactory: (plans: TrainingPlanRepository, programs: TrainingProgramRepository, routines: TrainingRoutineRepository, entries: RoutineExerciseRepository, clock: Clock) => new StudentPlanning(plans, programs, routines, entries, clock) },

@@ -1,0 +1,386 @@
+import { isRecordWithKeys } from '../validation.ts';
+import { formatDuration, formatRestTime, parseRestTime, type MeasurementType } from '../plans/routine-exercises.ts';
+
+/** US-015: registro de la ejecución de una rutina. */
+export type WorkoutStatus = 'in_progress' | 'completed' | 'abandoned';
+export type WorkoutSetStatus = 'pending' | 'done' | 'not_done';
+
+export interface WorkoutSet {
+  id: number;
+  setNumber: number;
+  extra: boolean;
+  status: WorkoutSetStatus;
+  repetitions: number | null;
+  durationSeconds: number | null;
+  weightKg: number | null;
+}
+
+/** Copia de la prescripción tomada al iniciar el entrenamiento. */
+export interface WorkoutExercise {
+  id: number;
+  position: number;
+  exerciseId: number;
+  exerciseName: string;
+  measurementType: MeasurementType;
+  setCount: number;
+  recommendedRepetitions: number | null;
+  recommendedDurationSeconds: number | null;
+  recommendedWeightKg: number | null;
+  restSeconds: number | null;
+  recommendedRir: number | null;
+  sets: WorkoutSet[];
+}
+
+export interface Workout {
+  id: number;
+  programId: number;
+  routineId: number;
+  routineName: string;
+  routineDescription: string | null;
+  routinePosition: number;
+  status: WorkoutStatus;
+  workoutDate: string;
+  startedAt: string;
+  endedAt: string | null;
+  durationSeconds: number | null;
+  comment: string | null;
+  exercises: WorkoutExercise[];
+}
+
+export interface WorkoutsToday {
+  inProgress: Workout | null;
+  completedRoutineIds: number[];
+}
+
+/** Resultado real de una serie realizada. */
+export interface SetResult {
+  repetitions: number | null;
+  durationSeconds: number | null;
+  weightKg: number | null;
+}
+
+export type SetResultErrors = Partial<Record<'amount' | 'weightKg', string>>;
+
+export const workoutStatusLabel: Record<WorkoutStatus, string> = { in_progress: 'En curso', completed: 'Completado', abandoned: 'Abandonado' };
+export const setStatusLabel: Record<WorkoutSetStatus, string> = { pending: 'Pendiente', done: 'Realizada', not_done: 'No realizada' };
+export const MAX_COMMENT_LENGTH = 2000;
+
+export class WorkoutError extends Error {
+  readonly status: number;
+  readonly code: string | null;
+
+  constructor(message: string, status = 0, code: string | null = null) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+/** Mensajes propios para cada motivo de conflicto: nunca se muestra el texto del servidor. */
+const conflictMessages: Record<string, string> = {
+  'no-trainer': 'Necesitás un entrenador vinculado para registrar entrenamientos.',
+  'routine-not-ready': 'Tu entrenador todavía no dejó lista esta rutina.',
+  'in-progress': 'Ya tenés un entrenamiento en curso. Retomalo o abandonalo antes de empezar otro.',
+  'completed-today': 'Ya completaste esta rutina hoy.',
+  'not-in-progress': 'El entrenamiento ya terminó: es de solo lectura.',
+  'not-extra': 'Solo se pueden quitar las series adicionales.',
+};
+
+const isId = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value > 0 && value <= 4_294_967_295;
+const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 65535;
+const isOptional = (value: unknown, check: (value: unknown) => boolean) => value === null || check(value);
+const isWeight = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 999999.99 &&
+  Math.round(value * 100) / 100 === value;
+const isSmall = (value: unknown) => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 65535;
+const isDate = (value: unknown) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+const isInstant = (value: unknown) => typeof value === 'string' && !Number.isNaN(Date.parse(value));
+
+function isWorkoutSet(value: unknown, exercise: { measurementType: MeasurementType; setCount: number }): value is WorkoutSet {
+  if (!isRecordWithKeys(value, ['id', 'setNumber', 'extra', 'status', 'repetitions', 'durationSeconds', 'weightKg']) ||
+    !isId(value.id) || !isCount(value.setNumber) || value.extra !== value.setNumber > exercise.setCount) {
+    return false;
+  }
+
+  if (value.status === 'done') {
+    const amountOk = exercise.measurementType === 'repetitions'
+      ? isCount(value.repetitions) && value.durationSeconds === null
+      : isCount(value.durationSeconds) && value.repetitions === null;
+
+    return amountOk && isOptional(value.weightKg, isWeight);
+  }
+
+  // Una serie pendiente o no realizada no tiene resultados; las adicionales siempre están realizadas.
+  return (value.status === 'pending' || value.status === 'not_done') && !value.extra &&
+    value.repetitions === null && value.durationSeconds === null && value.weightKg === null;
+}
+
+function isWorkoutExercise(value: unknown, position: number): value is WorkoutExercise {
+  if (!isRecordWithKeys(value, [
+    'id', 'position', 'exerciseId', 'exerciseName', 'measurementType', 'setCount', 'recommendedRepetitions',
+    'recommendedDurationSeconds', 'recommendedWeightKg', 'restSeconds', 'recommendedRir', 'sets',
+  ])) {
+    return false;
+  }
+
+  const measurementType = value.measurementType;
+
+  if (!isId(value.id) || value.position !== position || !isId(value.exerciseId) ||
+    typeof value.exerciseName !== 'string' || value.exerciseName.trim() === '' ||
+    (measurementType !== 'repetitions' && measurementType !== 'duration') || !isCount(value.setCount) ||
+    !isOptional(value.recommendedRepetitions, isCount) || !isOptional(value.recommendedDurationSeconds, isCount) ||
+    !isOptional(value.recommendedWeightKg, isWeight) || !isOptional(value.restSeconds, isSmall) || !isOptional(value.recommendedRir, isSmall) ||
+    !Array.isArray(value.sets)) {
+    return false;
+  }
+
+  const exercise = { measurementType: measurementType as MeasurementType, setCount: value.setCount };
+
+  // Las series conservan su orden: 1..N, primero las prescritas y luego las adicionales.
+  return value.sets.length >= value.setCount &&
+    value.sets.every((set, index) => isWorkoutSet(set, exercise) && set.setNumber === index + 1);
+}
+
+export function isWorkout(value: unknown): value is Workout {
+  if (!isRecordWithKeys(value, [
+    'id', 'programId', 'routineId', 'routineName', 'routineDescription', 'routinePosition', 'status', 'workoutDate',
+    'startedAt', 'endedAt', 'durationSeconds', 'comment', 'exercises',
+  ])) {
+    return false;
+  }
+
+  const inProgress = value.status === 'in_progress';
+
+  return isId(value.id) && isId(value.programId) && isId(value.routineId) &&
+    typeof value.routineName === 'string' && (value.routineDescription === null || typeof value.routineDescription === 'string') &&
+    isCount(value.routinePosition) && (inProgress || value.status === 'completed' || value.status === 'abandoned') &&
+    isDate(value.workoutDate) && isInstant(value.startedAt) &&
+    // Mientras está en curso no tiene cierre ni duración; después, siempre los tiene.
+    (inProgress
+      ? value.endedAt === null && value.durationSeconds === null
+      : isInstant(value.endedAt) && typeof value.durationSeconds === 'number' && Number.isSafeInteger(value.durationSeconds) && value.durationSeconds >= 0) &&
+    (value.comment === null || (typeof value.comment === 'string' && value.comment.trim() !== '' && [...value.comment].length <= MAX_COMMENT_LENGTH)) &&
+    Array.isArray(value.exercises) && value.exercises.length > 0 &&
+    value.exercises.every((exercise, index) => isWorkoutExercise(exercise, index + 1)) &&
+    // Al cerrar, ninguna serie queda pendiente.
+    (inProgress || value.exercises.every(exercise => (exercise as WorkoutExercise).sets.every(set => set.status !== 'pending')));
+}
+
+function isWorkoutsToday(value: unknown): value is WorkoutsToday {
+  return isRecordWithKeys(value, ['inProgress', 'completedRoutineIds']) &&
+    (value.inProgress === null || (isWorkout(value.inProgress) && value.inProgress.status === 'in_progress')) &&
+    Array.isArray(value.completedRoutineIds) && value.completedRoutineIds.every(isId);
+}
+
+function invalid(): never {
+  throw new WorkoutError('No se pudo confirmar el resultado: la respuesta del servidor no es válida.');
+}
+
+async function request(path: string, signal: AbortSignal, method = 'GET', expectedStatus = 200, body?: unknown): Promise<unknown> {
+  const writing = method !== 'GET';
+  let response: Response;
+
+  try {
+    response = await fetch('http://127.0.0.1:3000/users/me/workouts' + path, {
+      method,
+      credentials: 'include',
+      signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+      ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    });
+  } catch {
+    // Lo confirmado antes queda guardado en el servidor: el alumno puede reintentar o retomar.
+    throw new WorkoutError(writing
+      ? 'No se pudo confirmar el guardado. Revisá la conexión e intentá de nuevo: lo ya registrado no se pierde.'
+      : 'No se pudo consultar el entrenamiento. Revisá la conexión.');
+  }
+
+  if (!response.ok) {
+    let message = 'No se pudo completar la operación. Intentá nuevamente.';
+    let code: string | null = null;
+
+    switch (response.status) {
+      case 400:
+        message = 'Revisá los datos ingresados.';
+        break;
+      case 401:
+        message = 'Tu sesión venció. Volvé a iniciar sesión.';
+        break;
+      case 403:
+        message = 'No tenés permiso para registrar entrenamientos.';
+        break;
+      case 404:
+        message = 'El entrenamiento o la rutina ya no está disponible.';
+        break;
+      case 409: {
+        const value: unknown = await response.json().catch(() => null);
+        code = typeof value === 'object' && value !== null && typeof (value as { code?: unknown }).code === 'string' ? (value as { code: string }).code : null;
+        message = (code && conflictMessages[code]) || 'El estado del entrenamiento cambió. Actualizá la pantalla.';
+        break;
+      }
+    }
+
+    throw new WorkoutError(message, response.status, code);
+  }
+
+  if (response.status !== expectedStatus) {
+    invalid();
+  }
+
+  return response.json().catch(() => invalid());
+}
+
+async function workoutFrom(promise: Promise<unknown>, id?: number): Promise<Workout> {
+  const value = await promise;
+
+  if (!isWorkout(value) || (id !== undefined && value.id !== id)) {
+    invalid();
+  }
+
+  return value;
+}
+
+function checkId(...ids: number[]) {
+  if (!ids.every(isId)) {
+    throw new WorkoutError('Seleccioná un entrenamiento válido.', 400);
+  }
+}
+
+export async function getWorkoutsToday(signal: AbortSignal): Promise<WorkoutsToday> {
+  const value = await request('/today', signal);
+
+  if (!isWorkoutsToday(value)) {
+    invalid();
+  }
+
+  return value;
+}
+
+export async function getWorkout(id: number, signal: AbortSignal): Promise<Workout> {
+  checkId(id);
+  return workoutFrom(request('/' + id, signal), id);
+}
+
+export async function startWorkout(routineId: number, signal: AbortSignal): Promise<Workout> {
+  checkId(routineId);
+  const workout = await workoutFrom(request('', signal, 'POST', 201, { routineId }));
+
+  if (workout.routineId !== routineId || workout.status !== 'in_progress') {
+    invalid();
+  }
+
+  return workout;
+}
+
+/** Registra el resultado de una serie: realizada con sus valores, no realizada o de nuevo pendiente. */
+export async function recordWorkoutSet(
+  workoutId: number,
+  setId: number,
+  record: { status: 'done'; result: SetResult } | { status: 'pending' | 'not_done' },
+  signal: AbortSignal,
+): Promise<Workout> {
+  checkId(workoutId, setId);
+  const body = record.status === 'done' ? { status: 'done', ...record.result } : { status: record.status };
+  return workoutFrom(request(`/${workoutId}/sets/${setId}`, signal, 'PUT', 200, body), workoutId);
+}
+
+export async function addExtraSet(workoutId: number, workoutExerciseId: number, result: SetResult, signal: AbortSignal): Promise<Workout> {
+  checkId(workoutId, workoutExerciseId);
+  return workoutFrom(request(`/${workoutId}/exercises/${workoutExerciseId}/sets`, signal, 'POST', 201, result), workoutId);
+}
+
+export async function removeExtraSet(workoutId: number, setId: number, signal: AbortSignal): Promise<Workout> {
+  checkId(workoutId, setId);
+  return workoutFrom(request(`/${workoutId}/sets/${setId}`, signal, 'DELETE'), workoutId);
+}
+
+export async function saveWorkoutComment(workoutId: number, comment: string, signal: AbortSignal): Promise<Workout> {
+  checkId(workoutId);
+
+  if ([...comment.trim()].length > MAX_COMMENT_LENGTH) {
+    throw new WorkoutError(`Ingresá un comentario de hasta ${MAX_COMMENT_LENGTH} caracteres.`, 400);
+  }
+
+  return workoutFrom(request(`/${workoutId}/comment`, signal, 'PUT', 200, { comment: comment.trim() || null }), workoutId);
+}
+
+export async function closeWorkout(workoutId: number, action: 'complete' | 'abandon', signal: AbortSignal): Promise<Workout> {
+  checkId(workoutId);
+  const workout = await workoutFrom(request(`/${workoutId}/${action}`, signal, 'POST', 200), workoutId);
+
+  if (workout.status !== (action === 'complete' ? 'completed' : 'abandoned')) {
+    invalid();
+  }
+
+  return workout;
+}
+
+/** Interpreta lo que el alumno escribió: repeticiones enteras o duración en minutos:segundos, y peso opcional. */
+export function parseSetResult(measurementType: MeasurementType, amount: string, weight: string): { result: SetResult; errors: SetResultErrors } {
+  const errors: SetResultErrors = {};
+  const value = amount.trim();
+  let repetitions: number | null = null;
+  let durationSeconds: number | null = null;
+
+  if (measurementType === 'repetitions') {
+    repetitions = /^\d+$/.test(value) ? Number(value) : NaN;
+
+    if (!isCount(repetitions)) {
+      errors.amount = 'Ingresá las repeticiones realizadas: un entero mayor que cero.';
+    }
+  } else {
+    durationSeconds = /^\d+$/.test(value) ? Number(value) : parseRestTime(value);
+
+    if (!isCount(durationSeconds)) {
+      errors.amount = 'Ingresá el tiempo realizado en minutos:segundos, por ejemplo 0:45.';
+    }
+  }
+
+  const weightText = weight.trim().replace(',', '.');
+  const weightKg = weightText === '' ? null : /^\d+(\.\d{1,2})?$/.test(weightText) ? Number(weightText) : NaN;
+
+  if (weightKg !== null && !isWeight(weightKg)) {
+    errors.weightKg = 'Ingresá un peso válido, con hasta dos decimales.';
+  }
+
+  return { result: { repetitions, durationSeconds, weightKg }, errors };
+}
+
+/** Valores iniciales de una serie: lo ya registrado o, si no, lo recomendado por el entrenador. */
+export function setResultDraft(exercise: WorkoutExercise, set?: WorkoutSet): { amount: string; weight: string } {
+  const weight = set?.status === 'done' ? set.weightKg : exercise.recommendedWeightKg;
+  const amount = exercise.measurementType === 'repetitions'
+    ? (set?.status === 'done' ? set.repetitions : exercise.recommendedRepetitions)
+    : (set?.status === 'done' ? set.durationSeconds : exercise.recommendedDurationSeconds);
+
+  return {
+    amount: amount === null ? '' : exercise.measurementType === 'duration' ? formatRestTime(amount) : String(amount),
+    weight: weight === null ? '' : String(weight).replace('.', ','),
+  };
+}
+
+export function setResultSummary(exercise: Pick<WorkoutExercise, 'measurementType'>, set: WorkoutSet): string {
+  if (set.status !== 'done') {
+    return setStatusLabel[set.status];
+  }
+
+  const amount = exercise.measurementType === 'duration' ? formatDuration(set.durationSeconds ?? 0) : `${set.repetitions} rep.`;
+
+  return amount + (set.weightKg === null ? '' : ` · ${new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 }).format(set.weightKg)} kg`);
+}
+
+/** Avance sobre las series prescritas; las adicionales no cambian lo prescrito. */
+export function workoutProgress(workout: Workout): { registered: number; prescribed: number; pending: number } {
+  const prescribed = workout.exercises.flatMap(exercise => exercise.sets.filter(set => !set.extra));
+  const pending = prescribed.filter(set => set.status === 'pending').length;
+
+  return { registered: prescribed.length - pending, prescribed: prescribed.length, pending };
+}
+
+export function formatElapsed(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const rest = String(total % 60).padStart(2, '0');
+
+  return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${rest}` : `${minutes}:${rest}`;
+}

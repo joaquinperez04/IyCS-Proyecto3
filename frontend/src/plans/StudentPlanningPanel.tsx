@@ -1,15 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getStudentPlanning, getStudentRoutine, StudentPlanningError, type StudentPlanningView, type StudentRoutineView } from './student-planning.ts';
 import { formatProgramDate, programStatusLabel } from './training-programs.ts';
 import { formatRestTime, routineExerciseSummary } from './routine-exercises.ts';
 import { routineDay } from './training-routines.ts';
 import { Icon } from '../ui/Icon.tsx';
+import { getWorkoutsToday, startWorkout, WorkoutError, type WorkoutsToday } from '../workouts/workouts.ts';
 
-export function StudentPlanningPanel({ studentId, routineId, onOpenRoutine, onOpenHistory, onBack }: {
+export function StudentPlanningPanel({ studentId, routineId, onOpenRoutine, onOpenHistory, onOpenWorkout, onBack }: {
   studentId: number;
   routineId?: number;
   onOpenRoutine: (id: number) => void;
   onOpenHistory: () => void;
+  /** US-015: abre un entrenamiento en curso o recién iniciado. */
+  onOpenWorkout: (id: number) => void;
   onBack: () => void;
 }) {
   const [planning, setPlanning] = useState<StudentPlanningView | null>(null);
@@ -17,12 +20,26 @@ export function StudentPlanningPanel({ studentId, routineId, onOpenRoutine, onOp
   const [loading, setLoading] = useState(true),
     [error, setError] = useState<StudentPlanningError | null>(null),
     [attempt, setAttempt] = useState(0);
+  const [today, setToday] = useState<WorkoutsToday | null>(null),
+    [workoutError, setWorkoutError] = useState(''),
+    [starting, setStarting] = useState(false);
+  const start = useRef<AbortController | null>(null);
+  useEffect(() => () => start.current?.abort(), []);
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
     setError(null);
     setPlanning(null);
     setDetails(null);
+    setToday(null);
+    setWorkoutError('');
+
+    // El estado de los entrenamientos no impide consultar la planificación si falla.
+    getWorkoutsToday(controller.signal)
+      .then(value => { if (!controller.signal.aborted) setToday(value); })
+      .catch((failure: unknown) => {
+        if (!controller.signal.aborted) setWorkoutError(failure instanceof WorkoutError ? failure.message : 'No se pudo consultar tus entrenamientos.');
+      });
 
     async function load() {
       try {
@@ -80,7 +97,65 @@ export function StudentPlanningPanel({ studentId, routineId, onOpenRoutine, onOp
       </div>}
   </>;
 
+  async function begin(id: number) {
+    if (start.current) {
+      return;
+    }
+
+    const controller = new AbortController();
+    start.current = controller;
+    setStarting(true);
+    setWorkoutError('');
+
+    try {
+      const workout = await startWorkout(id, controller.signal);
+
+      if (!controller.signal.aborted) {
+        onOpenWorkout(workout.id);
+      }
+    } catch (failure: unknown) {
+      if (!controller.signal.aborted) {
+        setWorkoutError(failure instanceof WorkoutError ? failure.message : 'No se pudo iniciar el entrenamiento. Intentá nuevamente.');
+        // Otro dispositivo pudo iniciar o completar un entrenamiento: se actualiza el estado.
+        getWorkoutsToday(controller.signal).then(value => { if (!controller.signal.aborted) setToday(value); }).catch(() => undefined);
+      }
+    } finally {
+      start.current = null;
+
+      if (!controller.signal.aborted) {
+        setStarting(false);
+      }
+    }
+  }
+
+  const current = today?.inProgress ?? null;
+  const resumeBanner = current &&
+    <div className="plan-summary workout-banner" role="status">
+      <div>
+        <p className="section-label">Entrenamiento en curso</p>
+        <h3 className="row-title">{current.routineName}</h3>
+      </div>
+      <button type="button" className="primary" onClick={() => onOpenWorkout(current.id)}>Retomar</button>
+    </div>;
+
   if (routineId !== undefined) {
+    const routine = details?.routine;
+    const completedToday = routine ? today?.completedRoutineIds.includes(routine.id) : false;
+    const workoutActions = routine && today &&
+      <div className="workout-start">
+        {current
+          ? current.routineId === routine.id
+            ? <button type="button" className="primary" onClick={() => onOpenWorkout(current.id)}>Retomar entrenamiento</button>
+            : resumeBanner
+          : completedToday
+            ? <p className="muted">Ya completaste esta rutina hoy.</p>
+            : !routine.ready
+              ? <p className="muted">Tu entrenador todavía no dejó lista esta rutina para entrenar.</p>
+              : <button type="button" className="primary" disabled={starting} onClick={() => void begin(routine.id)}>
+                {starting ? 'Iniciando…' : 'Iniciar entrenamiento'}
+              </button>}
+      </div>;
+
     return <section aria-label="Consulta de rutina" className="student-planning" aria-busy={loading}>
       <button type="button" className="back" onClick={onBack}><Icon name="back" />Mi plan</button>
       <header className="page-head">
@@ -93,6 +168,8 @@ export function StudentPlanningPanel({ studentId, routineId, onOpenRoutine, onOp
       {!loading && !error && details &&
         <>
           {details.routine.description && <p className="routine-description">{details.routine.description}</p>}
+          {workoutActions}
+          {workoutError && <p role="alert" className="notice text-danger">{workoutError}</p>}
           <div className="section-head"><h2>Ejercicios <span className="muted small">· {details.exercises.length}</span></h2></div>
           {details.exercises.length === 0 && <div className="empty"><p>Todavía no hay ejercicios en esta rutina.</p></div>}
           <ul className="list" aria-label="Ejercicios de la rutina">
@@ -122,6 +199,8 @@ export function StudentPlanningPanel({ studentId, routineId, onOpenRoutine, onOp
       <button type="button" className="secondary" onClick={onOpenHistory}>Historial</button>
     </div>
     {feedback}
+    {!loading && resumeBanner}
+    {!loading && workoutError && <p role="alert" className="notice text-danger">{workoutError}</p>}
     {!loading && !error && planning &&
       (planning.plan === null
         ? <div className="empty"><h3>Sin programa activo</h3><p>Todavía no tenés un plan cargado.</p></div>
@@ -150,6 +229,7 @@ export function StudentPlanningPanel({ studentId, routineId, onOpenRoutine, onOp
                       <span className="row-meta">{routineDay(routine)}</span>
                       <span className="row-title">{routine.name}</span>
                       {routine.description && <span className="row-meta">{routine.description}</span>}
+                      {today?.completedRoutineIds.includes(routine.id) && <span className="row-meta status-label">Completada hoy</span>}
                     </span>
                     <Icon name="chevron" />
                   </button>
