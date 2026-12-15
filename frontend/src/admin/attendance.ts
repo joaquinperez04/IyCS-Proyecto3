@@ -1,0 +1,153 @@
+import { isRecordWithKeys } from '../validation.ts';
+
+/** US-022: reporte de asistencia de alumnos para el administrador. */
+export interface AttendancePeriod { from: string; to: string }
+export interface AttendanceSlot { from: number; to: number }
+export interface WeekAttendance { from: string; to: string; attendances: number; students: number }
+export interface WeekdayAttendance { weekday: number; attendances: number; slots: number[] }
+
+export interface AttendanceReport {
+  period: AttendancePeriod;
+  attendances: number;
+  students: number;
+  slots: AttendanceSlot[];
+  weeks: WeekAttendance[];
+  weekdays: WeekdayAttendance[];
+}
+
+export type AttendanceFieldErrors = Partial<Record<'from' | 'to', string>>;
+
+export class AttendanceError extends Error {
+  readonly status: number;
+  readonly fieldErrors: AttendanceFieldErrors;
+
+  constructor(message: string, status = 0, fieldErrors: AttendanceFieldErrors = {}) {
+    super(message);
+    this.status = status;
+    this.fieldErrors = fieldErrors;
+  }
+}
+
+export const MAX_ATTENDANCE_DAYS = 366;
+export const WEEKDAY_NAMES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+
+const isDate = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+  new Date(value + 'T00:00:00.000Z').toISOString().slice(0, 10) === value;
+const isTotal = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+const isHour = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 24;
+
+function isPeriod(value: unknown): value is AttendancePeriod {
+  return isRecordWithKeys(value, ['from', 'to']) && isDate(value.from) && isDate(value.to) && value.from <= value.to;
+}
+
+function isWeek(value: unknown): value is WeekAttendance {
+  return isRecordWithKeys(value, ['from', 'to', 'attendances', 'students']) && isDate(value.from) && isDate(value.to) &&
+    value.from <= value.to && isTotal(value.attendances) && isTotal(value.students) && value.students <= value.attendances;
+}
+
+export function isAttendanceReport(value: unknown): value is AttendanceReport {
+  if (!isRecordWithKeys(value, ['period', 'attendances', 'students', 'slots', 'weeks', 'weekdays']) || !isPeriod(value.period) ||
+    !isTotal(value.attendances) || !isTotal(value.students) || value.students > value.attendances) return false;
+  const { slots, weeks, weekdays } = value;
+  if (!Array.isArray(slots) || slots.length === 0 ||
+    !slots.every(slot => isRecordWithKeys(slot, ['from', 'to']) && isHour(slot.from) && isHour(slot.to) && slot.from < slot.to)) return false;
+  if (!Array.isArray(weeks) || weeks.length === 0 || !weeks.every(isWeek) ||
+    weeks.reduce((sum, week) => sum + week.attendances, 0) !== value.attendances) return false;
+  return Array.isArray(weekdays) && weekdays.length === 7 && weekdays.every((day, index) =>
+    isRecordWithKeys(day, ['weekday', 'attendances', 'slots']) && day.weekday === index + 1 && isTotal(day.attendances) &&
+    Array.isArray(day.slots) && day.slots.length === slots.length && day.slots.every(isTotal) &&
+    day.slots.reduce((sum: number, count: number) => sum + count, 0) === day.attendances);
+}
+
+function invalid(): never {
+  throw new AttendanceError('No se pudo confirmar el resultado: la respuesta del servidor no es válida.');
+}
+
+export function daysInPeriod(from: string, to: string): number {
+  return Math.round((Date.parse(to + 'T00:00:00.000Z') - Date.parse(from + 'T00:00:00.000Z')) / 86_400_000) + 1;
+}
+
+/** Validación local: las mismas reglas que el servidor, para avisar antes de consultar. */
+export function getAttendanceFieldErrors(period: AttendancePeriod): AttendanceFieldErrors {
+  const errors: AttendanceFieldErrors = {};
+  if (!isDate(period.from)) errors.from = 'Ingresá una fecha válida.';
+  if (!isDate(period.to)) errors.to = 'Ingresá una fecha válida.';
+  if (!errors.from && !errors.to) {
+    if (period.from > period.to) errors.to = 'La fecha final no puede ser anterior a la inicial.';
+    else if (daysInPeriod(period.from, period.to) > MAX_ATTENDANCE_DAYS) errors.to = `El período puede abarcar hasta ${MAX_ATTENDANCE_DAYS} días.`;
+  }
+  return errors;
+}
+
+/** Sin período, el servidor usa los últimos 28 días hasta hoy. */
+export async function getAttendanceReport(period: AttendancePeriod | null, signal: AbortSignal): Promise<AttendanceReport> {
+  if (period && Object.keys(getAttendanceFieldErrors(period)).length) {
+    throw new AttendanceError('Revisá el período del reporte.', 400, getAttendanceFieldErrors(period));
+  }
+  const query = period ? `?from=${period.from}&to=${period.to}` : '';
+  let response: Response;
+
+  try {
+    response = await fetch('http://127.0.0.1:3000/users/attendance' + query, {
+      method: 'GET',
+      credentials: 'include',
+      signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+    });
+  } catch {
+    throw new AttendanceError('No se pudo consultar la asistencia. Revisá la conexión.');
+  }
+
+  if (!response.ok) {
+    let fieldErrors: AttendanceFieldErrors = {};
+    if (response.status === 400) {
+      const body: unknown = await response.json().catch(() => null);
+      const errors = typeof body === 'object' && body !== null && 'fieldErrors' in body ? body.fieldErrors : null;
+      // Mensajes propios: del servidor solo se toma qué campo falló.
+      if (typeof errors === 'object' && errors !== null) {
+        if ('from' in errors) fieldErrors = { ...fieldErrors, from: 'Revisá la fecha inicial.' };
+        if ('to' in errors) fieldErrors = { ...fieldErrors, to: 'Revisá la fecha final y la duración del período.' };
+      }
+    }
+    throw new AttendanceError(
+      response.status === 400 ? 'Revisá el período del reporte.' :
+        response.status === 401 ? 'Tu sesión venció. Volvé a iniciar sesión.' :
+          response.status === 403 ? 'No tenés permiso para ver la asistencia.' : 'No se pudo consultar la asistencia. Intentá nuevamente.',
+      response.status, fieldErrors,
+    );
+  }
+
+  const value: unknown = await response.json().catch(() => invalid());
+  if (!isAttendanceReport(value) || (period && (value.period.from !== period.from || value.period.to !== period.to))) invalid();
+  return value;
+}
+
+export function formatSlot(slot: AttendanceSlot): string {
+  return `${String(slot.from).padStart(2, '0')} a ${String(slot.to).padStart(2, '0')} h`;
+}
+
+export function formatShortDate(value: string): string {
+  const [, month, day] = value.split('-');
+  return `${day}/${month}`;
+}
+
+/** Intensidad de 0 a 1 respecto del máximo, para sombrear la grilla. */
+export function intensity(value: number, max: number): number {
+  return max <= 0 ? 0 : Math.round(value / max * 100) / 100;
+}
+
+/** Franja y día con más asistencias; null si el período está vacío. Ante empate, el primero. */
+export function busiestSlot(report: AttendanceReport): { weekday: number; slot: number; attendances: number } | null {
+  let best: { weekday: number; slot: number; attendances: number } | null = null;
+  for (const day of report.weekdays) {
+    day.slots.forEach((attendances, slot) => {
+      if (attendances > 0 && (!best || attendances > best.attendances)) best = { weekday: day.weekday, slot, attendances };
+    });
+  }
+  return best;
+}
+
+export function shiftDays(value: string, days: number): string {
+  const date = new Date(value + 'T00:00:00.000Z');
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}

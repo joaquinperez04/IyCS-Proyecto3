@@ -5,6 +5,8 @@
 export abstract class Clock {
   abstract now(): Date;
   abstract today(): string;
+  /** Hora del día (0 a 23) de un instante en la zona del gimnasio. */
+  abstract hourOf(instant: Date): number;
 }
 
 export const DEFAULT_TIME_ZONE = 'America/Argentina/Buenos_Aires';
@@ -31,6 +33,12 @@ export function calendarDateIn(instant: Date, timeZone: string): string {
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
+/** Hora del día (0 a 23) de un instante en la zona indicada. */
+export function hourIn(instant: Date, timeZone: string): number {
+  const hour = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', hourCycle: 'h23' }).formatToParts(instant).find((part) => part.type === 'hour')!.value;
+  return Number(hour);
+}
+
 export function isTimeZone(value: string): boolean {
   try {
     new Intl.DateTimeFormat('en-CA', { timeZone: value });
@@ -49,4 +57,6 @@ export class SystemClock extends Clock {
   now(): Date { return new Date(); }
 
   today(): string { return calendarDateIn(this.now(), this.timeZone); }
+
+  hourOf(instant: Date): number { return hourIn(instant, this.timeZone); }
 }

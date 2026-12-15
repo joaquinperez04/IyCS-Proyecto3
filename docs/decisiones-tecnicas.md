@@ -197,6 +197,18 @@ Se implementó lo mínimo indicado entre paréntesis; conviene confirmarlo:
 - **API (entrenador):** `GET users/me/compliance?days=` (todos sus alumnos) y `GET users/students/:studentId/workouts/compliance?days=` (detalle por entrenamiento y ejercicio).
 - **Interfaz:** «Cumplimiento» en el inicio del entrenador (`#compliance`). Ordena primero a quien necesita atención: sin entrenamientos y luego de menor a mayor porcentaje. El detalle (`#compliance/:studentId`, también desde la ficha del alumno) lista cada entrenamiento con el porcentaje por ejercicio y abre el entrenamiento. El período elegido se recuerda en `sessionStorage`.
 
+## Métricas de asistencia (etapa 8, US-022)
+
+- **Sin migración nueva.** Se confirmó que `workouts.started_at` alcanza como registro de asistencia de alumnos, así que no se agregó la migración 016. La asistencia de entrenadores sigue pendiente y el reporte lo aclara.
+- **Qué es una asistencia:** un alumno en un día de calendario (`workout_date`), aunque inicie más de un entrenamiento. Cuentan los entrenamientos en curso, completados y abandonados, porque la asistencia se registra al iniciar (US-015). Se filtra por `role = 'student'`.
+- **Franja horaria:** la del primer inicio del día (punto H). La hora se calcula en la zona del gimnasio con `Clock.hourOf` (Intl), sin depender de las tablas de zonas horarias de MySQL. Franjas: 00–06, 06–09, 09–12, 12–15, 15–18, 18–21 y 21–24 h.
+- **Período:** `from` y `to` (AAAA-MM-DD, inclusive), de hasta 366 días. Por defecto, los últimos 28 días hasta hoy. Inválido responde 400 con `fieldErrors`.
+- **Reporte:** totales (asistencias y alumnos distintos), una fila por semana de lunes a domingo recortada al período (también las vacías) y una grilla de día de la semana por franja. Con 0 asistencias la interfaz muestra «Sin asistencias en el período».
+- **Dónde vive la lógica:** función pura del dominio (`attendance.ts`, `buildAttendanceReport`). El caso de uso `AttendanceMetrics` convierte el primer inicio en hora local.
+- **API (administrador):** `GET users/attendance?from=&to=`.
+- **Interfaz:** «Asistencia» en el inicio del administrador, con selector de fechas y atajos (4 semanas, 3 meses). Muestra los totales, la franja de mayor concurrencia, la tabla semanal con barras y la grilla sombreada por intensidad.
+- **Tests:** el helper `test/helpers/tracking-app.cjs` usa por defecto un `routine_id` alto y aleatorio, para no chocar con la restricción de una rutina completada por día.
+
 ## Detalles definidos a criterio técnico (punto H)
 
 Los marcados como pendientes se aplicarán en la etapa correspondiente.
@@ -204,8 +216,8 @@ Los marcados como pendientes se aplicarán en la etapa correspondiente.
 - La duración de un entrenamiento abandonado se calcula hasta el momento del abandono. *(Aplicado en la etapa 5.)*
 - La clave foránea de los entrenamientos al catálogo de ejercicios es RESTRICT: US-018 impide borrar un ejercicio usado en rutinas o entrenamientos. *(Aplicado en la migración 015.)*
 - Los ejercicios de una rutina se ordenan por id, sin columna de posición. La copia de rutinas al renovar respeta ese orden.
-- Con 1 repetición, el 1RM es el mismo peso levantado. *(Progreso.)*
-- Cada asistencia (alumno + día) se ubica en la franja horaria de su primer inicio. *(Reportes.)*
+- Con 1 repetición, el 1RM es el mismo peso levantado. *(Aplicado en US-017.)*
+- Cada asistencia (alumno + día) se ubica en la franja horaria de su primer inicio. *(Aplicado en US-022.)*
 
 ## Estado actual y próximos pasos
 

@@ -112,6 +112,14 @@
   .section-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
   .tracking-links { display:flex; flex-wrap:wrap; gap:8px; margin:-8px 0 20px; }
   .footnote { margin-top:16px; }
+  .attendance-period { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px 16px; align-items:start; margin-bottom:8px; }
+  .attendance-period .form-actions { grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:8px; }
+  .attendance-title { margin:24px 0 10px; font-size:18px; }
+  .bar-cell { width:40%; min-width:80px; }
+  .bar { display:block; height:8px; border-radius:4px; background:var(--color-brand); }
+  .heat-table td,.heat-table th { text-align:center; }
+  .heat-table th:first-child { text-align:left; }
+  .heat-cell { background:color-mix(in srgb,var(--color-brand) calc(var(--heat) * 55%),transparent); }
   .compliance-value { flex-shrink:0; font-weight:690; font-variant-numeric:tabular-nums; }
   .compliance-value.high { color:var(--color-brand); }
   .compliance-value.low { color:var(--color-danger); }

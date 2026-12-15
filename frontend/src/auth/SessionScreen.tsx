@@ -15,6 +15,7 @@ import { TrainerAccountsPanel } from '../trainers/TrainerAccountsPanel.tsx';
 import { WorkoutPanel } from '../workouts/WorkoutPanel.tsx';
 import { WorkoutHistoryPanel } from '../workouts/WorkoutHistoryPanel.tsx';
 import { getWorkoutHistory } from '../workouts/workouts.ts';
+import { AttendancePanel } from '../admin/AttendancePanel.tsx';
 import { ProgressPanel } from '../workouts/ProgressPanel.tsx';
 import { getWorkoutProgress } from '../workouts/progress.ts';
 import type { Theme } from '../ui/theme.ts';
@@ -43,7 +44,7 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
     [message, setMessage] = useState('');
   const [accountOpen, setAccountOpen] = useState(false);
   const account = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState<'home' | 'create-trainer' | 'catalog' | 'trainers'>('home');
+  const [view, setView] = useState<'home' | 'create-trainer' | 'catalog' | 'trainers' | 'attendance'>('home');
   const [canChooseTrainer, setCanChooseTrainer] = useState(false);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -213,6 +214,13 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
 
     setView('trainers');
   };
+  const goAttendance = () => {
+    if (settings) {
+      navigate({ screen: 'home' });
+    }
+
+    setView('attendance');
+  };
   const goCatalog = () => {
     if (settings) {
       navigate({ screen: 'home' });
@@ -242,7 +250,7 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
         type="button"
         className="nav-item"
         disabled={busy}
-        aria-current={(student ? studentRoute.screen === 'trainers' : !home && !settings && view !== 'catalog' && view !== 'trainers') ? 'page' : undefined}
+        aria-current={(student ? studentRoute.screen === 'trainers' : !home && !settings && view !== 'catalog' && view !== 'trainers' && view !== 'attendance') ? 'page' : undefined}
         onClick={goDestination}
       >
         <Icon name="users" />
@@ -369,6 +377,8 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
             ? <RegistrationForm accountType="trainer" />
             : view === 'catalog'
               ? <ExerciseCatalogPanel onBusyChange={onBusyChange} />
+              : view === 'attendance'
+              ? <AttendancePanel />
               : view === 'trainers'
               ? <TrainerAccountsPanel onBusyChange={onBusyChange} onCreate={goDestination} />
               : <>
@@ -392,6 +402,13 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
                     <span className="row-copy">
                       <span className="row-title">Catálogo de ejercicios</span>
                       <span className="row-meta">Alta, modificación y baja de ejercicios</span>
+                    </span>
+                    <Icon name="chevron" />
+                  </button>
+                  <button className="routine-row" onClick={goAttendance}>
+                    <span className="row-copy">
+                      <span className="row-title">Asistencia</span>
+                      <span className="row-meta">Métricas por semana, día y franja horaria</span>
                     </span>
                     <Icon name="chevron" />
                   </button>

@@ -34,7 +34,7 @@ test('US-016: HTTP y MySQL listan solo los entrenamientos cerrados propios, con 
   assert.deepEqual(await response.json(), []);
 
   const older = await workout(student, finished.program, {
-    date: '2026-02-10', startedAt: '2026-02-10T13:00:00.000Z', endedAt: '2026-02-10T14:05:30.000Z', routineName: 'Día A', comment: 'Dolencia de hombro',
+    date: '2026-02-10', startedAt: '2026-02-10T13:00:00.000Z', endedAt: '2026-02-10T14:05:30.000Z', routineId: 1, routineName: 'Día A', comment: 'Dolencia de hombro',
     exercises: [
       { exerciseId: squat, name: 'Sentadilla', setCount: 3, recommendedRepetitions: 8, recommendedWeightKg: 60,
         sets: [{ repetitions: 8, weightKg: 60 }, { repetitions: 7, weightKg: 60 }, { status: 'not_done' }, { repetitions: 5, weightKg: 50 }] },

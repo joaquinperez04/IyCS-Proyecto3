@@ -92,7 +92,7 @@ async function startTrackingApp(t, prefix) {
     const { insertId: workoutId } = await db.query(`
       INSERT INTO workouts (student_id, program_id, routine_id, routine_name, routine_description, routine_position, status, workout_date, started_at, ended_at, comment)
       VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)
-    `, [student.id, program, data.routineId ?? 1, data.routineName ?? 'Día A', data.routinePosition ?? 1, status, data.date ?? today,
+    `, [student.id, program, data.routineId ?? 4_000_000_000 + Math.floor(Math.random() * 290_000_000), data.routineName ?? 'Día A', data.routinePosition ?? 1, status, data.date ?? today,
       new Date(startedAt), endedAt === null ? null : new Date(endedAt), data.comment ?? null]);
     for (const [index, entry] of (data.exercises ?? []).entries()) {
       const { insertId: entryId } = await db.query(`

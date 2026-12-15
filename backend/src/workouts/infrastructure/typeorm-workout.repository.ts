@@ -219,6 +219,19 @@ export class TypeOrmWorkoutRepository extends WorkoutRepository {
     }));
   }
 
+  async attendanceStarts(from: string, to: string): Promise<{ studentId: number; date: string; firstStartedAt: Date }[]> {
+    // Iniciar registra la asistencia: cuentan también los entrenamientos en curso o abandonados.
+    // Solo alumnos: la asistencia de entrenadores sigue pendiente.
+    const rows: Row[] = await this.db.query(`
+      SELECT w.student_id AS studentId, w.workout_date AS date, MIN(w.started_at) AS firstStartedAt
+      FROM workouts w JOIN users u ON u.id = w.student_id AND u.role = 'student'
+      WHERE w.workout_date BETWEEN ? AND ?
+      GROUP BY w.student_id, w.workout_date
+      ORDER BY w.workout_date, w.student_id
+    `, [from, to]);
+    return rows.map((row) => ({ studentId: row.studentId as number, date: row.date as string, firstStartedAt: row.firstStartedAt as Date }));
+  }
+
   /**
    * Lee la rutina en el programa activo del plan vigente con bloqueos compartidos, en el mismo orden que
    * la edición de la planificación (plan → programa → rutina → ejercicios). Así la copia no puede

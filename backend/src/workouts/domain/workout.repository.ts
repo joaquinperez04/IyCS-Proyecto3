@@ -56,4 +56,6 @@ export abstract class WorkoutRepository {
   abstract progressSets(studentId: number): Promise<ProgressSet[]>;
   /** US-021: series prescritas de los entrenamientos cerrados de los alumnos entre dos fechas inclusive. */
   abstract complianceSets(studentIds: number[], from: string, to: string): Promise<ComplianceSet[]>;
+  /** US-022: primer inicio de cada alumno por día entre dos fechas inclusive, en cualquier estado. */
+  abstract attendanceStarts(from: string, to: string): Promise<{ studentId: number; date: string; firstStartedAt: Date }[]>;
 }

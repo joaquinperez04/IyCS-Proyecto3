@@ -1,0 +1,88 @@
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const { startTrackingApp } = require('./helpers/tracking-app.cjs');
+
+test('US-022: la hora del gimnasio se toma en su zona horaria', async () => {
+  const { hourIn, SystemClock } = await import('../dist/shared/clock.js');
+  assert.equal(hourIn(new Date('2026-12-15T02:30:00.000Z'), 'America/Argentina/Buenos_Aires'), 23);
+  assert.equal(hourIn(new Date('2026-12-15T03:00:00.000Z'), 'America/Argentina/Buenos_Aires'), 0);
+  assert.equal(new SystemClock('UTC').hourOf(new Date('2026-12-15T21:59:59.000Z')), 21);
+});
+
+test('US-022: el período es opcional, válido y de hasta 366 días', async () => {
+  const { parseAttendancePeriod, InvalidAttendancePeriodError } = await import('../dist/workouts/domain/attendance.js');
+  assert.deepEqual(parseAttendancePeriod(undefined, undefined, '2026-12-15'), { from: '2026-11-18', to: '2026-12-15' });
+  assert.deepEqual(parseAttendancePeriod(undefined, '2026-12-01', '2026-12-15'), { from: '2026-11-04', to: '2026-12-01' });
+  assert.deepEqual(parseAttendancePeriod('2026-01-01', '2026-12-31', '2026-12-15'), { from: '2026-01-01', to: '2026-12-31' });
+  for (const [from, to, field] of [
+    ['2026-02-30', '2026-03-01', 'from'], ['2026-03-01', 'mañana', 'to'], ['2026-03-02', '2026-03-01', 'to'],
+    ['2025-01-01', '2026-01-02', 'to'], [['2026-01-01'], '2026-01-02', 'from'],
+  ]) {
+    assert.throws(() => parseAttendancePeriod(from, to, '2026-12-15'), (error) => error instanceof InvalidAttendancePeriodError && Boolean(error.fieldErrors[field]), `${from} ${to}`);
+  }
+});
+
+test('US-022: arma semanas (también vacías) y la grilla de día por franja', async () => {
+  const { buildAttendanceReport, weekdayOf, slotOf } = await import('../dist/workouts/domain/attendance.js');
+  assert.deepEqual(['2026-12-14', '2026-12-20', '2026-12-16'].map(weekdayOf), [1, 7, 3]);
+  assert.deepEqual([0, 5, 6, 8, 9, 18, 20, 21, 23].map(slotOf), [0, 0, 1, 1, 2, 5, 5, 6, 6]);
+  // Período de miércoles a martes: la primera y la última semana quedan recortadas.
+  const report = buildAttendanceReport([
+    { studentId: 1, date: '2026-12-02', hour: 7 }, { studentId: 2, date: '2026-12-02', hour: 19 },
+    { studentId: 1, date: '2026-12-04', hour: 19 }, { studentId: 1, date: '2026-12-15', hour: 23 },
+    { studentId: 3, date: '2026-12-20', hour: 10 },
+  ], { from: '2026-12-02', to: '2026-12-15' });
+  assert.deepEqual([report.attendances, report.students], [4, 2]);
+  assert.deepEqual(report.weeks, [
+    { from: '2026-12-02', to: '2026-12-06', attendances: 3, students: 2 },
+    { from: '2026-12-07', to: '2026-12-13', attendances: 0, students: 0 },
+    { from: '2026-12-14', to: '2026-12-15', attendances: 1, students: 1 },
+  ]);
+  assert.deepEqual(report.weekdays.find((day) => day.weekday === 3), { weekday: 3, attendances: 2, slots: [0, 1, 0, 0, 0, 1, 0] });
+  assert.deepEqual(report.weekdays.find((day) => day.weekday === 2).slots, [0, 0, 0, 0, 0, 0, 1]);
+  assert.equal(report.slots.length, 7);
+  const empty = buildAttendanceReport([], { from: '2026-12-14', to: '2026-12-14' });
+  assert.deepEqual([empty.attendances, empty.students, empty.weeks.length, empty.weekdays.every((day) => day.attendances === 0)], [0, 0, 1, true]);
+});
+
+test('US-022: el caso de uso ubica cada asistencia en la franja de su primer inicio', async () => {
+  const { AttendanceMetrics } = await import('../dist/workouts/application/attendance-metrics.js');
+  const calls = [];
+  const repository = { attendanceStarts: async (...args) => { calls.push(args); return [{ studentId: 1, date: '2026-12-14', firstStartedAt: new Date('2026-12-14T10:00:00.000Z') }]; } };
+  const clock = { today: () => '2026-12-15', hourOf: (instant) => instant.getUTCHours() - 3 };
+  const report = await new AttendanceMetrics(repository, clock).report('2026-12-14', '2026-12-15');
+  assert.deepEqual(calls, [['2026-12-14', '2026-12-15']]);
+  assert.deepEqual(report.weekdays[0].slots, [0, 1, 0, 0, 0, 0, 0]);
+});
+
+test('US-022: HTTP y MySQL cuentan alumno y día una sola vez, solo para el administrador', { timeout: 60000 }, async (t) => {
+  const { call, account, planning, exercise, workout } = await startTrackingApp(t, 'attendance');
+  const admin = await account('admin'), trainer = await account('trainer');
+  const ana = await account('student', 'Ana'), bruno = await account('student', 'Bruno');
+  const squat = await exercise('Sentadilla');
+  const anaPlan = await planning(ana), brunoPlan = await planning(bruno);
+  const sets = [{ exerciseId: squat, setCount: 1, sets: [{ repetitions: 5 }] }];
+  // 2001-01-01 es lunes. Ana inicia dos veces el lunes: cuenta una asistencia, en la franja del primer inicio (09:30 local).
+  await workout(ana, anaPlan.program, { date: '2001-01-01', startedAt: '2001-01-01T12:30:00.000Z', exercises: sets });
+  await workout(ana, anaPlan.program, { status: 'abandoned', routineId: 2, date: '2001-01-01', startedAt: '2001-01-01T21:00:00.000Z', exercises: sets });
+  // Bruno: lunes 19:00 local y, la semana siguiente, un entrenamiento en curso (iniciar ya registra la asistencia).
+  await workout(bruno, brunoPlan.program, { date: '2001-01-01', startedAt: '2001-01-01T22:00:00.000Z', exercises: sets });
+  await workout(bruno, brunoPlan.program, { status: 'in_progress', routineId: 2, date: '2001-01-10', startedAt: '2001-01-10T10:00:00.000Z', exercises: sets });
+
+  let response = await call('attendance?from=2001-01-01&to=2001-01-14', admin.cookie);
+  assert.equal(response.status, 200); assert.equal(response.headers.get('cache-control'), 'no-store');
+  const report = await response.json();
+  assert.deepEqual([report.attendances, report.students], [3, 2]);
+  assert.deepEqual(report.weeks.map((week) => [week.from, week.to, week.attendances, week.students]), [['2001-01-01', '2001-01-07', 2, 2], ['2001-01-08', '2001-01-14', 1, 1]]);
+  assert.deepEqual(report.weekdays[0], { weekday: 1, attendances: 2, slots: [0, 0, 1, 0, 0, 1, 0] });
+  assert.deepEqual(report.weekdays[2], { weekday: 3, attendances: 1, slots: [0, 1, 0, 0, 0, 0, 0] });
+
+  // Período sin asistencias: el reporte vuelve vacío para que la interfaz lo informe.
+  const empty = await (await call('attendance?from=2001-02-05&to=2001-02-11', admin.cookie)).json();
+  assert.deepEqual([empty.attendances, empty.weeks.length], [0, 1]);
+
+  response = await call('attendance?from=2001-01-10&to=2001-01-01', admin.cookie);
+  assert.equal(response.status, 400); assert.ok((await response.json()).fieldErrors.to);
+  for (const cookie of [trainer.cookie, ana.cookie]) assert.equal((await call('attendance', cookie)).status, 403);
+  assert.equal((await call('attendance')).status, 401);
+});
