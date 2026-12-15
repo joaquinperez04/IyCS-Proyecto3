@@ -305,14 +305,28 @@
   .exercise-note { margin-top:12px; }
   .exercise-note .request-actions { margin-top:8px; }
   .exercise-note-text { margin:10px 0 0; font-size:14px; white-space:pre-wrap; }
-  .report-stats { grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
-  .report-stats > div { padding:10px 12px; text-align:center; }
+  /* Reporte: tarjeta flotante centrada, también en celular (no sube desde abajo como los demás diálogos). */
+  .exercise-dialog.report-dialog { width:420px; max-width:calc(100% - 32px); max-height:calc(100dvh - 48px); margin:auto; border:1px solid var(--color-edge); border-radius:22px; box-shadow:0 18px 48px rgb(0 0 0 / .35); animation:report-in .22s ease-out; }
+  @keyframes report-in { from { opacity:0; transform:translateY(12px) scale(.97); } }
+  @media (prefers-reduced-motion:reduce) { .exercise-dialog.report-dialog { animation:none; } }
+  .report-dialog .dialog-head { position:relative; flex-direction:column; gap:10px; padding:28px 24px 8px; border-bottom:0; text-align:center; }
+  .report-dialog .dialog-head h2 { font-size:22px; }
+  .report-dialog .dialog-head .icon-button { position:absolute; top:10px; right:10px; }
+  .exercise-dialog.report-dialog .form-actions { margin-inline:-20px; padding-inline:20px; }
+  .report-trophy { color:var(--color-brand); }
+  .report-trophy .icon { width:40px; height:40px; }
+  .report-dialog .dialog-body { padding:12px 20px 0; }
+  .report-stats { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .report-stats > div { padding:12px 14px; border:0; background:var(--color-panel); }
   .report-stats dd { font-size:20px; }
-  .report-exercises { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; list-style:none; margin:0; padding:0; }
-  .report-exercises li { display:grid; align-content:start; gap:6px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--color-page); }
-  .report-exercise-name { font-size:14px; font-weight:650; text-transform:capitalize; }
-  .report-sets { display:flex; flex-wrap:wrap; gap:4px; }
-  .report-sets span { padding:2px 6px; border-radius:6px; background:var(--color-panel); font-size:12px; font-variant-numeric:tabular-nums; }
+  .report-record { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:0 0 6px; color:var(--color-brand); font-size:14px; font-weight:600; }
+  .report-record .icon { width:16px; height:16px; }
+  .report-heading { margin:18px 0 8px; color:var(--color-muted); font-size:13px; font-weight:600; }
+  .report-exercises { display:grid; gap:8px; list-style:none; margin:0; padding:0; }
+  .report-exercises li { display:grid; gap:3px; padding:12px 14px; border-radius:12px; background:var(--color-panel); }
+  .report-exercise-name { font-size:15px; font-weight:650; text-transform:capitalize; }
+  .report-record .report-exercise-name { font-size:inherit; }
+  .report-sets { color:var(--color-muted); font-size:13px; font-variant-numeric:tabular-nums; }
   .add-set { margin-top:12px; }
   .workout-comment { margin-top:32px; }
   .rest-timer { position:sticky; bottom:84px; z-index:16; display:flex; align-items:center; justify-content:space-between; gap:16px; margin-top:20px; padding:14px 16px; border:1px solid var(--color-brand); border-radius:12px; background:var(--color-panel); }
