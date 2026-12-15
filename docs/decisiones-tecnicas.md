@@ -178,6 +178,15 @@ Se implementó lo mínimo indicado entre paréntesis; conviene confirmarlo:
 - **API:** `GET users/me/workouts/progress` (alumno), declarado antes de `:id`.
 - **Interfaz:** botón «Progreso» en «Mi plan». El listado de ejercicios (`#my-progress`) muestra la marca principal y su variación desde el primer entrenamiento. La evolución de un ejercicio (`#my-progress/:exerciseId`) muestra las marcas y una tabla por entrenamiento. `ProgressPanel` recibe cómo cargar los datos, igual que el historial.
 
+## Seguimiento del alumno por el entrenador (etapa 6, resto de US-008)
+
+- **Qué se agregó:** el entrenador vinculado ve los entrenamientos realizados del alumno (listado y detalle) y su progreso, con las mismas lecturas y cálculos que ve el alumno (US-016 y US-017). La lista de alumnos y su plan ya estaban hechos.
+- **Acceso:** el caso de uso `StudentTracking` verifica en cada consulta que el entrenador de la sesión sea el asignado al alumno (`findAssignment`), como `TrainingPlans`. Sin vínculo responde 403; al desvincularse se pierde el acceso. Alumno y administrador reciben 403 por rol.
+- **Entrenamiento en curso:** no se muestra al entrenador (404) hasta que el alumno lo complete o lo abandone.
+- **API (entrenador):** `GET users/students/:studentId/workouts`, `GET users/students/:studentId/workouts/progress` y `GET users/students/:studentId/workouts/:id`. Las sirve `StudentWorkoutsController`, en el módulo de entrenamientos y con el middleware de sesión.
+- **Interfaz:** en la ficha del alumno, debajo de la cabecera, «Entrenamientos realizados» (`#workouts/:studentId[/:workoutId]`) y «Progreso» (`#progress/:studentId[/:exerciseId]`). Se reutilizan `WorkoutHistoryPanel`, `ProgressPanel` y `WorkoutPanel`, que ahora recibe de dónde cargar el entrenamiento. El cliente del entrenador (`student-tracking.ts`) tiene sus propios mensajes de error.
+- **Ajustes al historial (US-016):** el detalle muestra la fecha del entrenamiento y el listado usa el singular «1 adicional».
+
 ## Detalles definidos a criterio técnico (punto H)
 
 Los marcados como pendientes se aplicarán en la etapa correspondiente.

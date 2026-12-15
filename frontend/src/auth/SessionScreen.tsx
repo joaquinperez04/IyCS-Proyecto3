@@ -117,7 +117,7 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
     });
 
     return () => cancelAnimationFrame(frame);
-  }, [pageScreen, route.studentId, route.programId, route.routineId, studentRoutineId, studentHistoryId, studentWorkoutId, studentPastWorkoutId, studentProgressId, student, view]);
+  }, [pageScreen, route.studentId, route.programId, route.routineId, route.workoutId, route.exerciseId, studentRoutineId, studentHistoryId, studentWorkoutId, studentPastWorkoutId, studentProgressId, student, view]);
   useEffect(() => {
     if (!accountOpen) {
       return;

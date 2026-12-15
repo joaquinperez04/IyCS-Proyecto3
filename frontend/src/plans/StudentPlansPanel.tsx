@@ -6,6 +6,10 @@ import { createTrainingPlan, updateTrainingPlan, deleteTrainingPlan, getTraining
 import { TrainingProgramPanel } from './TrainingProgramPanel.tsx';
 import { ProgramHistoryPanel } from './ProgramHistoryPanel.tsx';
 import { getProgramHistory, getProgramHistoryDetail } from './training-programs.ts';
+import { WorkoutHistoryPanel } from '../workouts/WorkoutHistoryPanel.tsx';
+import { WorkoutPanel } from '../workouts/WorkoutPanel.tsx';
+import { ProgressPanel } from '../workouts/ProgressPanel.tsx';
+import { getStudentProgress, getStudentWorkout, getStudentWorkouts } from '../trainers/student-tracking.ts';
 
 export function StudentPlansPanel({ student, route, onNavigate, onBusyChange, headerAction }: {
   student: AssignedStudent;
@@ -94,6 +98,9 @@ export function StudentPlansPanel({ student, route, onNavigate, onBusyChange, he
   const back = () => onNavigate({ screen: 'student', studentId: student.id });
   const loadHistory = useCallback((signal: AbortSignal) => getProgramHistory(student.id, signal), [student.id]);
   const loadHistoryDetail = useCallback((programId: number, signal: AbortSignal) => getProgramHistoryDetail(student.id, programId, signal), [student.id]);
+  const loadWorkouts = useCallback((signal: AbortSignal) => getStudentWorkouts(student.id, signal), [student.id]);
+  const loadWorkout = useCallback((workoutId: number, signal: AbortSignal) => getStudentWorkout(student.id, workoutId, signal), [student.id]);
+  const loadProgress = useCallback((signal: AbortSignal) => getStudentProgress(student.id, signal), [student.id]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -188,6 +195,39 @@ export function StudentPlansPanel({ student, route, onNavigate, onBusyChange, he
     overview = route.screen === 'student';
   const studentName = student.firstName + ' ' + student.lastName;
 
+  // US-008: entrenamientos realizados y progreso del alumno, en solo lectura. No dependen del plan actual.
+  if (route.screen === 'workouts') {
+    return route.workoutId === undefined
+      ? <WorkoutHistoryPanel
+        title="Entrenamientos realizados"
+        context={studentName}
+        load={loadWorkouts}
+        onOpen={workoutId => onNavigate({ screen: 'workouts', studentId: student.id, workoutId })}
+        onBack={() => onNavigate({ screen: 'student', studentId: student.id })}
+        backLabel={studentName}
+      />
+      : <WorkoutPanel
+        key={route.workoutId}
+        workoutId={route.workoutId}
+        load={loadWorkout}
+        onBack={() => onNavigate({ screen: 'workouts', studentId: student.id })}
+        onBusyChange={onBusyChange}
+        backLabel="Entrenamientos realizados"
+      />;
+  }
+
+  if (route.screen === 'progress') {
+    return <ProgressPanel
+      title="Progreso"
+      context={studentName}
+      exerciseId={route.exerciseId}
+      load={loadProgress}
+      onOpen={exerciseId => onNavigate({ screen: 'progress', studentId: student.id, exerciseId })}
+      onBack={() => onNavigate(route.exerciseId === undefined ? { screen: 'student', studentId: student.id } : { screen: 'progress', studentId: student.id })}
+      backLabel={route.exerciseId === undefined ? studentName : 'Progreso'}
+    />;
+  }
+
   // El historial no depende del plan actual: incluye programas de planes eliminados.
   if (route.screen === 'history') {
     return <ProgramHistoryPanel
@@ -225,6 +265,11 @@ export function StudentPlansPanel({ student, route, onNavigate, onBusyChange, he
               {headerAction}
             </div>}
         </header>
+        {overview &&
+          <nav aria-label="Seguimiento del alumno" className="tracking-links">
+            <button type="button" className="secondary" onClick={() => onNavigate({ screen: 'workouts', studentId: student.id })}>Entrenamientos realizados</button>
+            <button type="button" className="secondary" onClick={() => onNavigate({ screen: 'progress', studentId: student.id })}>Progreso</button>
+          </nav>}
       </>}
     {loading && plans === null && <p role="status" className="notice muted">Consultando plan…</p>}
     {loadError &&

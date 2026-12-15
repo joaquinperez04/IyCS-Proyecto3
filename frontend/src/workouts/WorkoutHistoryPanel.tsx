@@ -60,7 +60,7 @@ export function WorkoutHistoryPanel({ title, context, load, onOpen, onBack, back
               <span className="row-title">{entry.routineName}</span>
               <span className="row-meta">
                 {entry.doneSets} de {entry.prescribedSets} series
-                {entry.extraSets > 0 && ` · ${entry.extraSets} adicionales`} · Duración {formatElapsed(entry.durationSeconds)}
+                {entry.extraSets > 0 && ` · ${entry.extraSets} ${entry.extraSets === 1 ? 'adicional' : 'adicionales'}`} · Duración {formatElapsed(entry.durationSeconds)}
               </span>
             </span>
             <span className="status-label">{workoutStatusLabel[entry.status]}</span>

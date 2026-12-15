@@ -3,7 +3,7 @@ import { Icon } from '../ui/Icon.tsx';
 import { Dialog } from '../ui/Dialog.tsx';
 import { formatRestTime, routineExerciseSummary } from '../plans/routine-exercises.ts';
 import {
-  addExtraSet, closeWorkout, formatElapsed, getWorkout, MAX_COMMENT_LENGTH, parseSetResult, recordWorkoutSet, removeExtraSet,
+  addExtraSet, closeWorkout, formatElapsed, formatWorkoutDate, getWorkout, MAX_COMMENT_LENGTH, parseSetResult, recordWorkoutSet, removeExtraSet,
   saveWorkoutComment, setResultDraft, setResultSummary, setStatusLabel, WorkoutError, workoutProgress, workoutStatusLabel,
   type SetResultErrors, type Workout, type WorkoutExercise, type WorkoutSet,
 } from './workouts.ts';
@@ -12,12 +12,14 @@ type Draft = { amount: string; weight: string };
 type Rest = { exerciseName: string; endsAt: number; seconds: number };
 
 /** US-015: ejecución de una rutina. Cada serie se guarda al registrarla, así se puede retomar sin perder datos. */
-export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi plan' }: {
+export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi plan', load = getWorkout }: {
   workoutId: number;
   onBack: () => void;
   onBusyChange: (busy: boolean) => void;
   /** US-016: desde el historial se vuelve al listado de entrenamientos. */
   backLabel?: string;
+  /** US-008: el entrenador consulta los entrenamientos cerrados de su alumno, siempre en solo lectura. */
+  load?: (workoutId: number, signal: AbortSignal) => Promise<Workout>;
 }) {
   const [workout, setWorkout] = useState<Workout | null>(null);
   const [loading, setLoading] = useState(true),
@@ -48,7 +50,7 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi 
     setLoading(true);
     setLoadError(null);
 
-    getWorkout(workoutId, controller.signal)
+    load(workoutId, controller.signal)
       .then(value => {
         if (!controller.signal.aborted) {
           setWorkout(value);
@@ -57,7 +59,9 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi 
       })
       .catch((failure: unknown) => {
         if (!controller.signal.aborted) {
-          setLoadError(failure instanceof WorkoutError ? failure : new WorkoutError('No se pudo consultar el entrenamiento. Intentá nuevamente.'));
+          setLoadError(failure instanceof WorkoutError ? failure : failure instanceof Error
+            ? new WorkoutError(failure.message, (failure as { status?: number }).status ?? 0)
+            : new WorkoutError('No se pudo consultar el entrenamiento. Intentá nuevamente.'));
         }
       })
       .finally(() => {
@@ -78,7 +82,7 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi 
       controller.abort();
       document.removeEventListener('visibilitychange', resume);
     };
-  }, [workoutId, attempt]);
+  }, [workoutId, attempt, load]);
 
   const inProgress = workout?.status === 'in_progress';
   useEffect(() => {
@@ -242,7 +246,7 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi 
       <div>
         <h1 id="page-title" tabIndex={-1}>{workout.routineName}</h1>
         <p className="context">
-          Día {workout.routinePosition} · {workoutStatusLabel[workout.status]}
+          <time dateTime={workout.workoutDate}>{formatWorkoutDate(workout.workoutDate)}</time> · Día {workout.routinePosition} · {workoutStatusLabel[workout.status]}
           {inProgress
             ? <> · <span role="timer" aria-label="Tiempo de entrenamiento">{formatElapsed(elapsed)}</span></>
             : <> · Duración {formatElapsed(workout.durationSeconds ?? 0)}</>}

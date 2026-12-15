@@ -1,8 +1,8 @@
 import type { Exercise } from '../plans/routine-exercises.ts';
 
 export type TrainerScreen = 'home' | 'settings' | 'students' | 'requests' | 'student' | 'plan-form' | 'delete-plan' | 'history' | 'program' | 'program-form' |
-  'renew-program' | 'delete-program' | 'routine' | 'routine-form' | 'catalog' | 'exercise';
-export interface TrainerRoute { screen: TrainerScreen; studentId?: number; programId?: number; routineId?: number; entryId?: number; exerciseId?: number }
+  'renew-program' | 'delete-program' | 'routine' | 'routine-form' | 'catalog' | 'exercise' | 'workouts' | 'progress';
+export interface TrainerRoute { screen: TrainerScreen; studentId?: number; programId?: number; routineId?: number; entryId?: number; exerciseId?: number; workoutId?: number }
 export type NavigateTrainer = (route: TrainerRoute, exercise?: Exercise) => void;
 
 const id = (value: string | undefined) => value && /^[1-9]\d*$/.test(value) && Number(value) <= 4294967295 ? Number(value) : undefined;
@@ -25,10 +25,21 @@ export function parseTrainerRoute(hash: string): TrainerRoute {
     if (entryId && exercise === undefined) return { screen, studentId, programId, routineId, entryId };
     if (entry === '' && exerciseId) return { screen, studentId, programId, routineId, exerciseId };
   }
+  // US-008: entrenamientos realizados (listado o detalle) y progreso (listado o evolución de un ejercicio).
+  if (screen === 'workouts' && studentId && routine === undefined && (program === undefined || programId)) {
+    return { screen, studentId, ...(programId ? { workoutId: programId } : {}) };
+  }
+  if (screen === 'progress' && studentId && routine === undefined && (program === undefined || programId)) {
+    return { screen, studentId, ...(programId ? { exerciseId: programId } : {}) };
+  }
   return { screen: 'students' };
 }
 
 export function trainerHref(route: TrainerRoute): string {
+  if (route.screen === 'workouts' || route.screen === 'progress') {
+    const detail = route.screen === 'workouts' ? route.workoutId : route.exerciseId;
+    return `#${route.screen}/${route.studentId}` + (detail === undefined ? '' : '/' + detail);
+  }
   let hash = '#' + route.screen;
   if (route.studentId !== undefined) hash += '/' + route.studentId;
   if (route.programId !== undefined) hash += '/' + route.programId;

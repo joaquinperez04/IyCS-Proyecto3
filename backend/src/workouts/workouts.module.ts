@@ -6,20 +6,27 @@ import { PlansModule } from '../plans/plans.module.js';
 import { ClockModule } from '../infrastructure/clock/clock.module.js';
 import { createSessionMiddleware } from '../users/presentation/session.middleware.js';
 import { StudentPlanning } from '../plans/application/student-planning.js';
+import { TrainerRequestRepository } from '../users/domain/trainer-request.repository.js';
 import { Clock } from '../shared/clock.js';
+import { StudentTracking } from './application/student-tracking.js';
 import { Workouts } from './application/workouts.js';
 import { WorkoutRepository } from './domain/workout.repository.js';
 import { TypeOrmWorkoutRepository } from './infrastructure/typeorm-workout.repository.js';
+import { StudentWorkoutsController } from './presentation/student-workouts.controller.js';
 import { WorkoutsController } from './presentation/workouts.controller.js';
 
 @Module({
   imports: [ConfigModule, UsersModule, PlansModule, ClockModule],
-  controllers: [WorkoutsController],
+  controllers: [WorkoutsController, StudentWorkoutsController],
   providers: [
     { provide: WorkoutRepository, inject: [DataSource], useFactory: (db: DataSource) => new TypeOrmWorkoutRepository(db) },
     {
       provide: Workouts, inject: [WorkoutRepository, StudentPlanning, Clock],
       useFactory: (workouts: WorkoutRepository, planning: StudentPlanning, clock: Clock) => new Workouts(workouts, planning, clock),
+    },
+    {
+      provide: StudentTracking, inject: [WorkoutRepository, TrainerRequestRepository],
+      useFactory: (workouts: WorkoutRepository, assignments: TrainerRequestRepository) => new StudentTracking(workouts, assignments),
     },
   ],
 })
@@ -27,6 +34,6 @@ export class WorkoutsModule implements NestModule {
   constructor(private readonly config: ConfigService, private readonly dataSource: DataSource) {}
 
   configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(createSessionMiddleware(this.config, this.dataSource)).forRoutes(WorkoutsController);
+    consumer.apply(createSessionMiddleware(this.config, this.dataSource)).forRoutes(WorkoutsController, StudentWorkoutsController);
   }
 }
