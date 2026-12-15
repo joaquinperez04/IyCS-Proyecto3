@@ -102,6 +102,15 @@ export class WorkoutsController {
     return this.run(() => this.workouts.comment(request.session.userId!, id, input.comment));
   }
 
+  @Put(':id/exercises/:exerciseId/comment')
+  @RequireRole('student')
+  exerciseComment(@Param('id') rawId: string, @Param('exerciseId') rawExerciseId: string, @Body() body: unknown, @Req() request: Request) {
+    const id = parseRouteId(rawId), exerciseId = parseRouteId(rawExerciseId);
+    const input = objectBody(body, 'Indicá el comentario.');
+    if (Object.keys(input).length !== 1 || !Object.hasOwn(input, 'comment')) throw new BadRequestException('El comentario solo admite comment.');
+    return this.run(() => this.workouts.exerciseComment(request.session.userId!, id, exerciseId, input.comment));
+  }
+
   @Post(':id/complete')
   @HttpCode(200)
   @RequireRole('student')

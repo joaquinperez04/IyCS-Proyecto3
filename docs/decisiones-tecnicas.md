@@ -153,10 +153,17 @@ Se implementó lo mínimo indicado entre paréntesis; conviene confirmarlo:
 1. **Fin de la vinculación con un entrenamiento en curso:** que haya entrenador solo se exige al iniciar. Si la vinculación se finaliza (US-019) o se da de baja al entrenador (US-020) durante el entrenamiento, el alumno puede seguir registrándolo y cerrarlo. *(Sin cambios en el entrenamiento en curso.)*
 2. **Programa finalizado, renovado o eliminado durante el entrenamiento:** el entrenamiento sigue y conserva su copia. *(Sin cambios en el entrenamiento en curso.)*
 3. **Entrenamiento que cruza la medianoche, o que queda abierto varios días:** el día del entrenamiento es el del inicio, también para «una rutina completada por día». No hay cierre automático por tiempo. *(Queda en curso hasta que el alumno lo cierre.)*
-4. **Comentarios por ejercicio:** el criterio de la US-015 menciona comentarios «sobre el entrenamiento o sobre un ejercicio», pero el pedido de implementación indica un solo comentario general. *(Solo comentario general; si se quiere por ejercicio, la tabla `workout_exercises` admite agregar la columna sin cambiar el resto.)*
+4. **Comentarios por ejercicio:** el criterio de la US-015 menciona comentarios «sobre el entrenamiento o sobre un ejercicio», pero el pedido de implementación indica un solo comentario general. *(Resuelto: se agregó el comentario por ejercicio; ver la sección siguiente.)*
 5. **RIR real:** no se registra el RIR alcanzado, solo el prescrito. *(No pedido.)*
 6. **Asistencia:** la US-015 dice que al iniciar se registra la asistencia. Se toma `workouts.started_at` como registro de asistencia (alumno + día, en la franja de su primer inicio, punto H) y no se creó una tabla aparte. US-022 debe confirmar que le alcanza.
 7. **Límite de series adicionales:** solo el técnico de la columna (65535). *(No hay regla de negocio.)*
+
+### Comentario por ejercicio (migración 016)
+
+- **Base de datos:** columna `workout_exercises.comment` (`TEXT NULL`). La migración comprueba la columna en `information_schema`, así que se puede volver a correr.
+- **Reglas:** las mismas que el comentario general: opcional, se recorta, hasta 2000 caracteres y vacío lo borra. Solo se escribe con el entrenamiento en curso (409 `not-in-progress` si no). Un ejercicio que no es de ese entrenamiento responde 404.
+- **API:** `PUT users/me/workouts/:id/exercises/:workoutExerciseId/comment` con `{ comment }`; devuelve el entrenamiento actualizado. Cada ejercicio del entrenamiento incluye `comment`.
+- **Interfaz:** cada ejercicio en curso tiene un botón de tres puntos con la opción «Agregar comentario» o «Editar comentario», para no ocupar espacio fijo. El comentario se muestra debajo de las indicaciones del ejercicio, también en el historial del alumno y en el seguimiento del entrenador. Al finalizar o abandonar se guardan los comentarios escritos y no guardados.
 
 ## Historial de entrenamientos (etapa 6, US-016)
 
@@ -239,13 +246,15 @@ Estado al cierre de la etapa 8 (15/12/2026).
 
 ### Historias de usuario
 
-- **Completas:** US-001 a US-023. En US-015 el comentario es solo general (ver las decisiones pendientes de la etapa 5).
+- **Completas:** US-001 a US-023. US-015 incluye el comentario general y el comentario por ejercicio (migración 016).
 - **Pendiente fuera del alcance de las historias:** la asistencia de entrenadores. US-022 informa solo la de alumnos y no se agregó la migración 016.
 
-Los criterios de US-010 y US-013 se ajustaron al comportamiento implementado:
+Los criterios de US-010, US-013, US-014 y US-021 se ajustaron al comportamiento implementado:
 
 - **US-010:** un programa inactivo se puede modificar por completo; uno activo, salvo su fecha de inicio; uno finalizado es de solo lectura.
 - **US-013:** todas las series de un ejercicio comparten las mismas indicaciones (repeticiones o duración, peso, RIR y descanso). Se configura la cantidad de series, no cada serie por separado. US-015 y US-021 registran y comparan cada serie realizada contra esa prescripción común.
+- **US-014:** el historial del alumno muestra los programas finalizados (y los eliminados después de activarse). Un inactivo todavía no empezó, así que no forma parte del historial.
+- **US-021:** cada serie vale la menor proporción entre lo realizado y lo prescrito en repeticiones (o duración) y en peso, cada una con tope de 100 %. Superar lo indicado no compensa lo que falta, porque cumplir es llegar a las repeticiones y al peso indicados.
 
 Con la etapa 5 quedaron probados los criterios que dependían de los entrenamientos:
 
@@ -258,12 +267,19 @@ Están descriptas en sus secciones: historial (US-016), progreso (US-017), segui
 
 ### Puesta en marcha y pruebas
 
-1. **Base de datos:** levantar MySQL con Docker (`compose.yaml`). En `backend`, correr `npm run db:migrate`; aplica las migraciones pendientes, incluidas de la 011 a la 015 (las etapas 6 a 8 no agregan migraciones). Todas se pueden volver a correr si se interrumpen.
+1. **Base de datos:** levantar MySQL con Docker (`compose.yaml`). En `backend`, correr `npm run db:migrate`; aplica las migraciones pendientes, incluidas de la 011 a la 016 (las etapas 6 a 8 no agregan migraciones; la 016 es el comentario por ejercicio de US-015). Todas se pueden volver a correr si se interrumpen.
 2. **Backend:**
    - `npm test` compila y corre `test/*.test.cjs` contra la base de desarrollo, un archivo por vez (`--test-concurrency=1`); tarda unos 3 a 4 minutos. Los tests de seguimiento comparten `test/helpers/tracking-app.cjs`.
    - Las cuentas de prueba usan el dominio `@example.test` y se borran al terminar.
    - La compilación reemplaza `dist`: si el servidor de desarrollo estaba corriendo, hay que volver a levantarlo con `npm run start:dev`.
 3. **Frontend:** en `frontend`, `npx tsc --noEmit -p .` y `node --test test/*.test.mjs`. Node solo importa los archivos `.ts`, así que la lógica que se quiera probar va en `.ts` y no en componentes `.tsx`.
+
+### Pendientes técnicos
+
+- El middleware de sesión se registra por separado en cada módulo (`forRoutes`). Un controlador nuevo que no se agregue ahí responde 401. A futuro conviene aplicarlo una sola vez para todo `users/*` desde `AppModule`.
+- El registro de alumnos (`POST users/students`) no tiene límite de intentos. A futuro se le puede poner el mismo `ThrottlerGuard` que usa el login.
+- Despliegue: las direcciones `http://127.0.0.1:3000` (17 archivos del frontend) y `http://127.0.0.1:5173` (CORS en `main.ts` y control de origen en `session.middleware.ts`) están fijas en el código. Antes de desplegar hay que leerlas de la configuración.
+- Cobertura: no hay un script que la mida. Hace falta para informar el OKR de cobertura del backend (≥ 70 %).
 
 ### Convenciones para seguir
 

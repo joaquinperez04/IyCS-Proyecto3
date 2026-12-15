@@ -29,6 +29,8 @@ export interface WorkoutExercise {
   recommendedWeightKg: number | null;
   restSeconds: number | null;
   recommendedRir: number | null;
+  /** US-015: observación opcional del alumno sobre este ejercicio. */
+  comment: string | null;
   sets: WorkoutSet[];
 }
 

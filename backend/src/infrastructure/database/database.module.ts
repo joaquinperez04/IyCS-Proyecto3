@@ -28,6 +28,7 @@ import { RoutineOrderReadiness1792800000012 } from './migrations/1792800000012-r
 import { ExerciseMeasurement1792800000013 } from './migrations/1792800000013-exercise-measurement.js';
 import { DisableUsers1792800000014 } from './migrations/1792800000014-disable-users.js';
 import { CreateWorkouts1792800000015 } from './migrations/1792800000015-create-workouts.js';
+import { WorkoutExerciseComment1792800000016 } from './migrations/1792800000016-workout-exercise-comment.js';
 
 export function validateDatabaseEnvironment(
   environment: Record<string, unknown>,
@@ -64,7 +65,7 @@ export function validateDatabaseEnvironment(
         username: config.getOrThrow<string>('MYSQL_USER'),
         password: config.getOrThrow<string>('MYSQL_PASSWORD'),
         entities: [UserSchema, SessionSchema, TrainerRequestSchema, TrainerAssignmentSchema, TrainingPlanSchema, TrainingProgramSchema, TrainingRoutineSchema, ExerciseSchema, RoutineExerciseSchema],
-        migrations: [CreateUsers1792713600000, CreateSessions1792713600001, AddTeacherAvailability1792800000000, CreateTeacherRequests1792800000001, CreateTrainingPlans1792800000002, UniqueTrainingPlanStudent1792800000003, SoftDeleteTrainingPlans1792800000004, CreateTrainingPrograms1792800000005, CreateTrainingRoutines1792800000006, CreateExercises1792800000007, RenameTeachersToTrainers1792800000008, AddRecommendedRir1792800000009, AllowEmptyExerciseDetails1792800000010, ProgramLifecycle1792800000011, RoutineOrderReadiness1792800000012, ExerciseMeasurement1792800000013, DisableUsers1792800000014, CreateWorkouts1792800000015],
+        migrations: [CreateUsers1792713600000, CreateSessions1792713600001, AddTeacherAvailability1792800000000, CreateTeacherRequests1792800000001, CreateTrainingPlans1792800000002, UniqueTrainingPlanStudent1792800000003, SoftDeleteTrainingPlans1792800000004, CreateTrainingPrograms1792800000005, CreateTrainingRoutines1792800000006, CreateExercises1792800000007, RenameTeachersToTrainers1792800000008, AddRecommendedRir1792800000009, AllowEmptyExerciseDetails1792800000010, ProgramLifecycle1792800000011, RoutineOrderReadiness1792800000012, ExerciseMeasurement1792800000013, DisableUsers1792800000014, CreateWorkouts1792800000015, WorkoutExerciseComment1792800000016],
         timezone: 'Z',
         // DATE representa un día de calendario; no debe convertirse a una hora local.
         dateStrings: ['DATE'],

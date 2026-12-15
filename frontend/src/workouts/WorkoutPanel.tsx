@@ -4,7 +4,7 @@ import { Dialog } from '../ui/Dialog.tsx';
 import { formatRestTime, routineExerciseSummary } from '../plans/routine-exercises.ts';
 import {
   addExtraSet, closeWorkout, formatElapsed, formatWorkoutDate, getWorkout, MAX_COMMENT_LENGTH, parseSetResult, recordWorkoutSet, removeExtraSet,
-  saveWorkoutComment, setResultDraft, setResultSummary, setStatusLabel, WorkoutError, workoutProgress, workoutStatusLabel,
+  saveExerciseComment, saveWorkoutComment, setResultDraft, setResultSummary, setStatusLabel, WorkoutError, workoutProgress, workoutStatusLabel,
   type SetResultErrors, type Workout, type WorkoutExercise, type WorkoutSet,
 } from './workouts.ts';
 
@@ -33,6 +33,9 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi 
   const [extraOpen, setExtraOpen] = useState<Record<number, boolean>>({});
   const [comment, setComment] = useState('');
   const [commentStatus, setCommentStatus] = useState('');
+  // US-015: menú de tres puntos por ejercicio y comentarios en edición (texto sin guardar por ejercicio).
+  const [menuFor, setMenuFor] = useState<number | null>(null);
+  const [notes, setNotes] = useState<Record<number, string>>({});
   const [dialog, setDialog] = useState<'complete' | 'abandon' | null>(null);
   const [rest, setRest] = useState<Rest | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -40,6 +43,14 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi 
   const busyRef = useRef(false);
 
   useEffect(() => () => write.current?.abort(), []);
+  useEffect(() => {
+    if (menuFor === null) return;
+    const outside = (event: PointerEvent) => { if (!(event.target as Element).closest?.('.exercise-menu-wrap')) setMenuFor(null); };
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setMenuFor(null); };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
+  }, [menuFor]);
   useEffect(() => {
     onBusyChange(busy);
     return () => onBusyChange(false);
@@ -205,11 +216,36 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi 
     return saved !== null;
   }
 
+  function openNote(exercise: WorkoutExercise) {
+    setMenuFor(null);
+    setNotes(current => ({ ...current, [exercise.id]: exercise.comment ?? '' }));
+    requestAnimationFrame(() => document.getElementById('exercise-note-' + exercise.id)?.focus());
+  }
+
+  async function saveNote(exerciseId: number): Promise<boolean> {
+    const saved = await run(signal => saveExerciseComment(workoutId, exerciseId, notes[exerciseId] ?? '', signal));
+
+    if (saved) {
+      setNotes(current => { const { [exerciseId]: _, ...remaining } = current; return remaining; });
+    }
+
+    return saved !== null;
+  }
+
   async function close(action: 'complete' | 'abandon') {
     // Un comentario escrito y no guardado se guarda antes de cerrar.
     if (workout && (comment.trim() || null) !== workout.comment && !await saveComment()) {
       setDialog(null);
       return;
+    }
+
+    for (const exercise of workout?.exercises ?? []) {
+      const note = notes[exercise.id];
+
+      if (note !== undefined && (note.trim() || null) !== exercise.comment && !await saveNote(exercise.id)) {
+        setDialog(null);
+        return;
+      }
     }
 
     if (await run(signal => closeWorkout(workoutId, action, signal))) {
@@ -268,11 +304,50 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi 
     <ol className="list" aria-label="Ejercicios del entrenamiento">
       {workout.exercises.map(exercise => <li key={exercise.id}>
         <article className="student-exercise" aria-labelledby={'workout-exercise-' + exercise.id}>
-          <h2 id={'workout-exercise-' + exercise.id} className="row-title">{exercise.exerciseName}</h2>
+          <div className="exercise-head">
+            <h2 id={'workout-exercise-' + exercise.id} className="row-title">{exercise.exerciseName}</h2>
+            {inProgress &&
+              <div className="exercise-menu-wrap">
+                <button
+                  type="button"
+                  className="icon-button ghost"
+                  aria-label={'Opciones de ' + exercise.exerciseName}
+                  aria-expanded={menuFor === exercise.id}
+                  aria-controls={'exercise-menu-' + exercise.id}
+                  disabled={busy}
+                  onClick={() => setMenuFor(current => current === exercise.id ? null : exercise.id)}
+                ><Icon name="more" /></button>
+                {menuFor === exercise.id &&
+                  <div id={'exercise-menu-' + exercise.id} className="account-menu">
+                    <button type="button" onClick={() => openNote(exercise)}>
+                      <Icon name="edit" />{exercise.comment ? 'Editar comentario' : 'Agregar comentario'}
+                    </button>
+                  </div>}
+              </div>}
+          </div>
           <p className="row-meta">
             Indicado: {routineExerciseSummary(exercise)}
             {[exercise.restSeconds === null ? '' : ' · Descanso ' + formatRestTime(exercise.restSeconds), exercise.recommendedRir === null ? '' : ' · RIR ' + exercise.recommendedRir].join('')}
           </p>
+          {notes[exercise.id] !== undefined && inProgress
+            ? <div className="exercise-note">
+              <label htmlFor={'exercise-note-' + exercise.id} className="sr-only">Comentario sobre {exercise.exerciseName}</label>
+              <textarea
+                id={'exercise-note-' + exercise.id}
+                className="field"
+                rows={2}
+                maxLength={MAX_COMMENT_LENGTH}
+                placeholder="Por ejemplo: molestia en el hombro"
+                value={notes[exercise.id]}
+                disabled={busy}
+                onChange={event => setNotes(current => ({ ...current, [exercise.id]: event.target.value }))}
+              />
+              <div className="request-actions">
+                <button type="button" className="text-button" disabled={busy} onClick={() => void saveNote(exercise.id)}>Guardar</button>
+                <button type="button" className="text-button" disabled={busy} onClick={() => setNotes(current => { const { [exercise.id]: _, ...remaining } = current; return remaining; })}>Cancelar</button>
+              </div>
+            </div>
+            : exercise.comment && <p className="exercise-note-text"><span className="muted">Comentario:</span> {exercise.comment}</p>}
           <ol className="workout-sets" aria-label={'Series de ' + exercise.exerciseName}>
             {exercise.sets.map(set => {
               const key = 'set-' + set.id;
