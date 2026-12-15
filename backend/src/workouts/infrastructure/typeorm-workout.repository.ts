@@ -4,6 +4,7 @@ import {
   durationSeconds, WorkoutConflictError, WorkoutNotFoundError, type Workout, type WorkoutExercise, type WorkoutSet,
   type WorkoutSetStatus, type WorkoutSourceExercise, type WorkoutSourceRoutine, type WorkoutStatus, type WorkoutSummary,
 } from '../domain/workout.js';
+import type { ProgressSet } from '../domain/workout-progress.js';
 import { WorkoutRepository, type WorkoutStartTransaction, type WorkoutsToday, type WorkoutTransaction } from '../domain/workout.repository.js';
 
 const decimal = (value: string | number | null) => value === null ? null : Number(value);
@@ -170,6 +171,25 @@ export class TypeOrmWorkoutRepository extends WorkoutRepository {
         doneSets: Number(row.doneSets), prescribedSets: Number(row.prescribedSets), extraSets: Number(row.extraSets),
       };
     });
+  }
+
+  async progressSets(studentId: number): Promise<ProgressSet[]> {
+    const rows: Row[] = await this.db.query(`
+      SELECT w.id AS workoutId, w.workout_date AS workoutDate, w.started_at AS startedAt, e.exercise_id AS exerciseId,
+             e.exercise_name AS exerciseName, e.measurement_type AS measurementType,
+             s.repetitions, s.duration_seconds AS durationSeconds, s.weight_kg AS weightKg
+      FROM workouts w
+      JOIN workout_exercises e ON e.workout_id = w.id
+      JOIN workout_sets s ON s.workout_exercise_id = e.id
+      WHERE w.student_id = ? AND w.status <> 'in_progress' AND s.status = 'done'
+      ORDER BY w.started_at, w.id, e.position, s.set_number
+    `, [studentId]);
+    return rows.map((row) => ({
+      workoutId: row.workoutId as number, workoutDate: row.workoutDate as string, startedAt: (row.startedAt as Date).toISOString(),
+      exerciseId: row.exerciseId as number, exerciseName: row.exerciseName as string, measurementType: row.measurementType as MeasurementType,
+      repetitions: row.repetitions as number | null, durationSeconds: row.durationSeconds as number | null,
+      weightKg: decimal(row.weightKg as string | null),
+    }));
   }
 
   /**

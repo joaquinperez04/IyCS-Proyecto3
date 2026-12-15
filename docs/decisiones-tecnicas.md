@@ -167,6 +167,17 @@ Se implementó lo mínimo indicado entre paréntesis; conviene confirmarlo:
 - **API:** `GET users/me/workouts/history` (alumno). Se declara antes de `GET users/me/workouts/:id` para que «history» no se tome como identificador. El detalle reutiliza `GET users/me/workouts/:id`, que ya devolvía entrenamientos cerrados en solo lectura.
 - **Interfaz:** botón «Entrenamientos» en «Mi plan». El listado (`#my-workouts`) y el detalle (`#my-workouts/:id`) reutilizan la pantalla del entrenamiento de la etapa 5, que muestra en solo lectura los cerrados, con su comentario y la duración. `WorkoutHistoryPanel` recibe cómo cargar los datos, así lo reutiliza el entrenador (US-008).
 
+## Progreso del alumno (etapa 6, US-017)
+
+- **Sin cambios de esquema.** Se calcula al consultar, con las series `done` de los entrenamientos cerrados (completados y abandonados) del alumno. El entrenamiento en curso no cuenta hasta cerrarse.
+- **Agrupación:** por `exercise_id` del catálogo y, dentro de cada ejercicio, por entrenamiento (del más antiguo al más reciente). El nombre y el tipo de medida que se muestran son los del entrenamiento más reciente.
+- **Las series adicionales cuentan:** son peso efectivamente levantado. Solo el cumplimiento (US-021) las excluye.
+- **Métricas por entrenamiento:** series realizadas, repeticiones totales, peso máximo, 1RM estimado, volumen (repeticiones × peso) y, en ejercicios por tiempo, la mayor duración. Por ejercicio se informan las mejores marcas de todos los entrenamientos.
+- **1RM estimado:** fórmula de Epley, peso × (1 + repeticiones / 30), redondeada a dos decimales. Con 1 repetición es el mismo peso levantado (punto H). Sin peso o sin repeticiones no hay estimación.
+- **Dónde vive la lógica:** el cálculo es una función pura del dominio (`workout-progress.ts`, `buildProgress`). El repositorio solo devuelve las series; así el mismo cálculo sirve al entrenador (US-008).
+- **API:** `GET users/me/workouts/progress` (alumno), declarado antes de `:id`.
+- **Interfaz:** botón «Progreso» en «Mi plan». El listado de ejercicios (`#my-progress`) muestra la marca principal y su variación desde el primer entrenamiento. La evolución de un ejercicio (`#my-progress/:exerciseId`) muestra las marcas y una tabla por entrenamiento. `ProgressPanel` recibe cómo cargar los datos, igual que el historial.
+
 ## Detalles definidos a criterio técnico (punto H)
 
 Los marcados como pendientes se aplicarán en la etapa correspondiente.

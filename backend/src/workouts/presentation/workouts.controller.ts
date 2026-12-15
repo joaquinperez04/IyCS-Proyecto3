@@ -47,6 +47,13 @@ export class WorkoutsController {
     return this.run(() => this.workouts.history(request.session.userId!));
   }
 
+  /** US-017: evolución por ejercicio. */
+  @Get('progress')
+  @RequireRole('student')
+  progress(@Req() request: Request) {
+    return this.run(() => this.workouts.progress(request.session.userId!));
+  }
+
   @Get(':id')
   @RequireRole('student')
   get(@Param('id') rawId: string, @Req() request: Request) {

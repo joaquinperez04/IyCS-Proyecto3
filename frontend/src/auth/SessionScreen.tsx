@@ -15,6 +15,8 @@ import { TrainerAccountsPanel } from '../trainers/TrainerAccountsPanel.tsx';
 import { WorkoutPanel } from '../workouts/WorkoutPanel.tsx';
 import { WorkoutHistoryPanel } from '../workouts/WorkoutHistoryPanel.tsx';
 import { getWorkoutHistory } from '../workouts/workouts.ts';
+import { ProgressPanel } from '../workouts/ProgressPanel.tsx';
+import { getWorkoutProgress } from '../workouts/progress.ts';
 import type { Theme } from '../ui/theme.ts';
 
 export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onThemeChange, onSignedOut }: {
@@ -102,6 +104,7 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
   const studentHistoryId = studentRoute.screen === 'history' ? studentRoute.programId : undefined;
   const studentWorkoutId = studentRoute.screen === 'workout' ? studentRoute.workoutId : undefined;
   const studentPastWorkoutId = studentRoute.screen === 'workouts' ? studentRoute.workoutId : undefined;
+  const studentProgressId = studentRoute.screen === 'progress' ? studentRoute.exerciseId : undefined;
   const pageScreen = student ? studentRoute.screen : route.screen === 'catalog' || route.screen === 'exercise' ? 'routine' : route.screen;
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -114,7 +117,7 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
     });
 
     return () => cancelAnimationFrame(frame);
-  }, [pageScreen, route.studentId, route.programId, route.routineId, studentRoutineId, studentHistoryId, studentWorkoutId, studentPastWorkoutId, student, view]);
+  }, [pageScreen, route.studentId, route.programId, route.routineId, studentRoutineId, studentHistoryId, studentWorkoutId, studentPastWorkoutId, studentProgressId, student, view]);
   useEffect(() => {
     if (!accountOpen) {
       return;
@@ -231,7 +234,7 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
       type="button"
       className="nav-item"
       disabled={busy}
-      aria-current={home ? 'page' : student && ['routine', 'history', 'workout', 'workouts'].includes(studentRoute.screen) ? 'true' : undefined}
+      aria-current={home ? 'page' : student && ['routine', 'history', 'workout', 'workouts', 'progress'].includes(studentRoute.screen) ? 'true' : undefined}
       onClick={goHome}
     ><Icon name="home" />Inicio</button>
     {(!student || canChooseTrainer) &&
@@ -422,7 +425,17 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
               onBusyChange={onBusyChange}
               backLabel="Mis entrenamientos"
             />)}
-        {student && !settings && studentRoute.screen !== 'history' && studentRoute.screen !== 'workout' && studentRoute.screen !== 'workouts' &&
+        {student && !settings && studentRoute.screen === 'progress' &&
+          <ProgressPanel
+            title="Mi progreso"
+            context={user.firstName + ' ' + user.lastName}
+            exerciseId={studentProgressId}
+            load={getWorkoutProgress}
+            onOpen={exerciseId => navigateStudent({ screen: 'progress', exerciseId })}
+            onBack={studentProgressId === undefined ? goHome : () => navigateStudent({ screen: 'progress' })}
+            backLabel={studentProgressId === undefined ? 'Mi plan' : 'Mi progreso'}
+          />}
+        {student && !settings && !['history', 'workout', 'workouts', 'progress'].includes(studentRoute.screen) &&
           <>
             {studentRoute.screen !== 'routine' &&
               <header className="page-head"><h1 id="page-title" tabIndex={-1}>{home ? 'Hola, ' + user.firstName : 'Entrenadores'}</h1></header>}
@@ -434,6 +447,7 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
                 onOpenRoutine={id => navigateStudent({ screen: 'routine', routineId: id })}
                 onOpenHistory={() => navigateStudent({ screen: 'history' })}
                 onOpenWorkouts={() => navigateStudent({ screen: 'workouts' })}
+                onOpenProgress={() => navigateStudent({ screen: 'progress' })}
                 onOpenWorkout={id => navigateStudent({ screen: 'workout', workoutId: id })}
                 onBack={goHome}
               />}

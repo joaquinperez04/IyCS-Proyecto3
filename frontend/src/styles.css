@@ -110,6 +110,17 @@
   .section-head:first-child { margin-top:0; }
   .section-head .primary { padding-inline:12px; flex-shrink:0; }
   .section-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
+  .progress-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:12px; margin:0 0 16px; }
+  .progress-stats > div { padding:14px 16px; border:1px solid var(--color-edge); border-radius:12px; background:var(--color-panel); }
+  .progress-stats dt { color:var(--color-muted); font-size:13px; }
+  .progress-stats dd { margin:4px 0 0; font-size:22px; font-weight:690; font-variant-numeric:tabular-nums; }
+  .table-scroll { overflow-x:auto; margin-bottom:12px; border:1px solid var(--color-edge); border-radius:12px; }
+  .progress-table { width:100%; border-collapse:collapse; font-size:14px; font-variant-numeric:tabular-nums; }
+  .progress-table th,.progress-table td { padding:11px 14px; text-align:right; white-space:nowrap; }
+  .progress-table th:first-child { text-align:left; }
+  .progress-table thead th { color:var(--color-muted); font-weight:500; font-size:13px; border-bottom:1px solid var(--line); }
+  .progress-table tbody tr + tr > * { border-top:1px solid var(--line); }
+  .progress-table tbody th { font-weight:500; }
   .section-head h2 { min-width:0; }
   .muted { color:var(--color-muted); }
   .small { font-size:13px; }

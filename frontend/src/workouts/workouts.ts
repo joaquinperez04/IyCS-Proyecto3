@@ -202,11 +202,11 @@ function isWorkoutsToday(value: unknown): value is WorkoutsToday {
     Array.isArray(value.completedRoutineIds) && value.completedRoutineIds.every(isId);
 }
 
-function invalid(): never {
+export function invalid(): never {
   throw new WorkoutError('No se pudo confirmar el resultado: la respuesta del servidor no es válida.');
 }
 
-async function request(path: string, signal: AbortSignal, method = 'GET', expectedStatus = 200, body?: unknown): Promise<unknown> {
+export async function request(path: string, signal: AbortSignal, method = 'GET', expectedStatus = 200, body?: unknown): Promise<unknown> {
   const writing = method !== 'GET';
   let response: Response;
 

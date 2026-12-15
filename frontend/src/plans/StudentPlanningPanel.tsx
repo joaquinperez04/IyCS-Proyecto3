@@ -6,13 +6,15 @@ import { routineDay } from './training-routines.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { getWorkoutsToday, startWorkout, WorkoutError, type WorkoutsToday } from '../workouts/workouts.ts';
 
-export function StudentPlanningPanel({ studentId, routineId, onOpenRoutine, onOpenHistory, onOpenWorkouts, onOpenWorkout, onBack }: {
+export function StudentPlanningPanel({ studentId, routineId, onOpenRoutine, onOpenHistory, onOpenWorkouts, onOpenProgress, onOpenWorkout, onBack }: {
   studentId: number;
   routineId?: number;
   onOpenRoutine: (id: number) => void;
   onOpenHistory: () => void;
   /** US-016: historial de entrenamientos realizados. */
   onOpenWorkouts: () => void;
+  /** US-017: progreso por ejercicio. */
+  onOpenProgress: () => void;
   /** US-015: abre un entrenamiento en curso o recién iniciado. */
   onOpenWorkout: (id: number) => void;
   onBack: () => void;
@@ -200,6 +202,7 @@ export function StudentPlanningPanel({ studentId, routineId, onOpenRoutine, onOp
       <h2 className="student-section-title">Mi plan</h2>
       <div className="section-actions">
         <button type="button" className="secondary" onClick={onOpenWorkouts}>Entrenamientos</button>
+        <button type="button" className="secondary" onClick={onOpenProgress}>Progreso</button>
         <button type="button" className="secondary" onClick={onOpenHistory}>Historial</button>
       </div>
     </div>

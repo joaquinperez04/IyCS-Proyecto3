@@ -5,6 +5,7 @@ import {
   WorkoutRoutineNotFoundError, WorkoutSetNotFoundError, type Workout, type WorkoutSetInput, type WorkoutSummary,
 } from '../domain/workout.js';
 import { WorkoutRepository, type WorkoutsToday, type WorkoutTransaction } from '../domain/workout.repository.js';
+import { buildProgress, type ExerciseProgress } from '../domain/workout-progress.js';
 
 /** US-015: el alumno registra la ejecución de una rutina de su programa activo. */
 export class Workouts {
@@ -24,6 +25,11 @@ export class Workouts {
    */
   history(studentId: number): Promise<WorkoutSummary[]> {
     return this.workouts.history(studentId);
+  }
+
+  /** US-017: evolución por ejercicio a partir de las series realizadas en entrenamientos cerrados. */
+  async progress(studentId: number): Promise<ExerciseProgress[]> {
+    return buildProgress(await this.workouts.progressSets(studentId));
   }
 
   async get(studentId: number, workoutId: number): Promise<Workout> {
