@@ -2,7 +2,7 @@ import { DataSource, QueryFailedError, type EntityManager } from 'typeorm';
 import type { MeasurementType } from '../../plans/domain/routine-exercise.js';
 import {
   durationSeconds, WorkoutConflictError, WorkoutNotFoundError, type Workout, type WorkoutExercise, type WorkoutSet,
-  type WorkoutSetStatus, type WorkoutSourceExercise, type WorkoutSourceRoutine, type WorkoutStatus,
+  type WorkoutSetStatus, type WorkoutSourceExercise, type WorkoutSourceRoutine, type WorkoutStatus, type WorkoutSummary,
 } from '../domain/workout.js';
 import { WorkoutRepository, type WorkoutStartTransaction, type WorkoutsToday, type WorkoutTransaction } from '../domain/workout.repository.js';
 
@@ -140,6 +140,36 @@ export class TypeOrmWorkoutRepository extends WorkoutRepository {
     const completed: { routineId: number }[] = await this.db.query(
       "SELECT DISTINCT routine_id AS routineId FROM workouts WHERE student_id = ? AND workout_date = ? AND status = 'completed' ORDER BY routine_id", [studentId, date]);
     return { inProgress: current ? await this.find(studentId, current.id) : null, completedRoutineIds: completed.map((row) => row.routineId) };
+  }
+
+  async history(studentId: number): Promise<WorkoutSummary[]> {
+    // Las series se cuentan en una subconsulta agrupada para no multiplicar filas por ejercicio.
+    const rows: Row[] = await this.db.query(`
+      SELECT w.id, w.program_id AS programId, w.routine_id AS routineId, w.routine_name AS routineName,
+             w.routine_position AS routinePosition, w.status, w.workout_date AS workoutDate, w.started_at AS startedAt, w.ended_at AS endedAt,
+             COALESCE(c.doneSets, 0) AS doneSets, COALESCE(c.prescribedSets, 0) AS prescribedSets, COALESCE(c.extraSets, 0) AS extraSets
+      FROM workouts w
+      LEFT JOIN (
+        SELECT e.workout_id,
+               SUM(s.status = 'done' AND s.set_number <= e.set_count) AS doneSets,
+               SUM(s.set_number <= e.set_count) AS prescribedSets,
+               SUM(s.status = 'done' AND s.set_number > e.set_count) AS extraSets
+        FROM workout_exercises e JOIN workout_sets s ON s.workout_exercise_id = e.id
+        GROUP BY e.workout_id
+      ) c ON c.workout_id = w.id
+      WHERE w.student_id = ? AND w.status <> 'in_progress'
+      ORDER BY w.started_at DESC, w.id DESC
+    `, [studentId]);
+    return rows.map((row) => {
+      const startedAt = row.startedAt as Date, endedAt = row.endedAt as Date;
+      return {
+        id: row.id as number, programId: row.programId as number, routineId: row.routineId as number,
+        routineName: row.routineName as string, routinePosition: row.routinePosition as number,
+        status: row.status as WorkoutSummary['status'], workoutDate: row.workoutDate as string,
+        startedAt: startedAt.toISOString(), endedAt: endedAt.toISOString(), durationSeconds: durationSeconds(startedAt, endedAt) ?? 0,
+        doneSets: Number(row.doneSets), prescribedSets: Number(row.prescribedSets), extraSets: Number(row.extraSets),
+      };
+    });
   }
 
   /**

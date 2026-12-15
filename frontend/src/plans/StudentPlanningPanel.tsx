@@ -6,11 +6,13 @@ import { routineDay } from './training-routines.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { getWorkoutsToday, startWorkout, WorkoutError, type WorkoutsToday } from '../workouts/workouts.ts';
 
-export function StudentPlanningPanel({ studentId, routineId, onOpenRoutine, onOpenHistory, onOpenWorkout, onBack }: {
+export function StudentPlanningPanel({ studentId, routineId, onOpenRoutine, onOpenHistory, onOpenWorkouts, onOpenWorkout, onBack }: {
   studentId: number;
   routineId?: number;
   onOpenRoutine: (id: number) => void;
   onOpenHistory: () => void;
+  /** US-016: historial de entrenamientos realizados. */
+  onOpenWorkouts: () => void;
   /** US-015: abre un entrenamiento en curso o recién iniciado. */
   onOpenWorkout: (id: number) => void;
   onBack: () => void;
@@ -196,7 +198,10 @@ export function StudentPlanningPanel({ studentId, routineId, onOpenRoutine, onOp
   return <section aria-label="Mi plan" className="student-planning" aria-busy={loading}>
     <div className="section-head">
       <h2 className="student-section-title">Mi plan</h2>
-      <button type="button" className="secondary" onClick={onOpenHistory}>Historial</button>
+      <div className="section-actions">
+        <button type="button" className="secondary" onClick={onOpenWorkouts}>Entrenamientos</button>
+        <button type="button" className="secondary" onClick={onOpenHistory}>Historial</button>
+      </div>
     </div>
     {feedback}
     {!loading && resumeBanner}

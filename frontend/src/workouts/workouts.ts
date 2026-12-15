@@ -47,6 +47,23 @@ export interface Workout {
   exercises: WorkoutExercise[];
 }
 
+/** US-016: entrenamiento cerrado, resumido para el historial. */
+export interface WorkoutSummary {
+  id: number;
+  programId: number;
+  routineId: number;
+  routineName: string;
+  routinePosition: number;
+  status: Exclude<WorkoutStatus, 'in_progress'>;
+  workoutDate: string;
+  startedAt: string;
+  endedAt: string;
+  durationSeconds: number;
+  doneSets: number;
+  prescribedSets: number;
+  extraSets: number;
+}
+
 export interface WorkoutsToday {
   inProgress: Workout | null;
   completedRoutineIds: number[];
@@ -166,6 +183,19 @@ export function isWorkout(value: unknown): value is Workout {
     (inProgress || value.exercises.every(exercise => (exercise as WorkoutExercise).sets.every(set => set.status !== 'pending')));
 }
 
+const isTotal = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+
+export function isWorkoutSummary(value: unknown): value is WorkoutSummary {
+  return isRecordWithKeys(value, [
+    'id', 'programId', 'routineId', 'routineName', 'routinePosition', 'status', 'workoutDate', 'startedAt', 'endedAt',
+    'durationSeconds', 'doneSets', 'prescribedSets', 'extraSets',
+  ]) &&
+    isId(value.id) && isId(value.programId) && isId(value.routineId) && typeof value.routineName === 'string' &&
+    isCount(value.routinePosition) && (value.status === 'completed' || value.status === 'abandoned') &&
+    isDate(value.workoutDate) && isInstant(value.startedAt) && isInstant(value.endedAt) && isTotal(value.durationSeconds) &&
+    isTotal(value.doneSets) && isTotal(value.prescribedSets) && isTotal(value.extraSets) && value.doneSets <= value.prescribedSets;
+}
+
 function isWorkoutsToday(value: unknown): value is WorkoutsToday {
   return isRecordWithKeys(value, ['inProgress', 'completedRoutineIds']) &&
     (value.inProgress === null || (isWorkout(value.inProgress) && value.inProgress.status === 'in_progress')) &&
@@ -253,6 +283,22 @@ export async function getWorkoutsToday(signal: AbortSignal): Promise<WorkoutsTod
   }
 
   return value;
+}
+
+/** US-016: entrenamientos cerrados propios, del más reciente al más antiguo. */
+export async function getWorkoutHistory(signal: AbortSignal): Promise<WorkoutSummary[]> {
+  const value = await request('/history', signal);
+
+  if (!Array.isArray(value) || !value.every(isWorkoutSummary)) {
+    invalid();
+  }
+
+  return value;
+}
+
+/** Fecha de calendario AAAA-MM-DD en formato local, sin depender de la zona horaria del navegador. */
+export function formatWorkoutDate(value: string): string {
+  return isDate(value) ? value.split('-').reverse().join('/') : '';
 }
 
 export async function getWorkout(id: number, signal: AbortSignal): Promise<Workout> {

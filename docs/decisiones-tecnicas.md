@@ -158,6 +158,15 @@ Se implementó lo mínimo indicado entre paréntesis; conviene confirmarlo:
 6. **Asistencia:** la US-015 dice que al iniciar se registra la asistencia. Se toma `workouts.started_at` como registro de asistencia (alumno + día, en la franja de su primer inicio, punto H) y no se creó una tabla aparte. US-022 debe confirmar que le alcanza.
 7. **Límite de series adicionales:** solo el técnico de la columna (65535). *(No hay regla de negocio.)*
 
+## Historial de entrenamientos (etapa 6, US-016)
+
+- **Sin cambios de esquema.** Se lee `workouts`, `workout_exercises` y `workout_sets` tal como los dejó la etapa 5.
+- **Qué entra en el historial:** los entrenamientos cerrados (`completed` y `abandoned`) del alumno de la sesión, del más reciente al más antiguo (`started_at`, y a igualdad, `id`). El que está en curso no aparece: se retoma desde «Mi plan».
+- Incluye los entrenamientos de programas finalizados o eliminados y de planes eliminados, porque cada entrenamiento conserva su copia de la rutina.
+- **Resumen por entrenamiento:** fecha, rutina (nombre y día), estado, duración y series. `doneSets` y `prescribedSets` cuentan solo las series prescritas; las adicionales realizadas se informan aparte en `extraSets`. Las series se cuentan en una subconsulta agrupada para no multiplicar filas.
+- **API:** `GET users/me/workouts/history` (alumno). Se declara antes de `GET users/me/workouts/:id` para que «history» no se tome como identificador. El detalle reutiliza `GET users/me/workouts/:id`, que ya devolvía entrenamientos cerrados en solo lectura.
+- **Interfaz:** botón «Entrenamientos» en «Mi plan». El listado (`#my-workouts`) y el detalle (`#my-workouts/:id`) reutilizan la pantalla del entrenamiento de la etapa 5, que muestra en solo lectura los cerrados, con su comentario y la duración. `WorkoutHistoryPanel` recibe cómo cargar los datos, así lo reutiliza el entrenador (US-008).
+
 ## Detalles definidos a criterio técnico (punto H)
 
 Los marcados como pendientes se aplicarán en la etapa correspondiente.

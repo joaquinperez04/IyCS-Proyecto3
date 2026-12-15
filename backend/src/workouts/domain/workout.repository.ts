@@ -1,5 +1,5 @@
 import type { MeasurementType } from '../../plans/domain/routine-exercise.js';
-import type { Workout, WorkoutSetRecord, WorkoutSourceRoutine, WorkoutStatus } from './workout.js';
+import type { Workout, WorkoutSetRecord, WorkoutSourceRoutine, WorkoutStatus, WorkoutSummary } from './workout.js';
 
 export interface WorkoutsToday {
   /** El entrenamiento en curso, aunque se haya iniciado otro día: el alumno debe poder retomarlo. */
@@ -48,4 +48,6 @@ export abstract class WorkoutRepository {
   abstract withWorkout<T>(studentId: number, workoutId: number, action: (transaction: WorkoutTransaction) => Promise<T>): Promise<T>;
   abstract find(studentId: number, workoutId: number): Promise<Workout | null>;
   abstract today(studentId: number, date: string): Promise<WorkoutsToday>;
+  /** US-016: entrenamientos cerrados del alumno, del más reciente al más antiguo. */
+  abstract history(studentId: number): Promise<WorkoutSummary[]>;
 }

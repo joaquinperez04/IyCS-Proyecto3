@@ -2,7 +2,7 @@ import { Clock } from '../../shared/clock.js';
 import { StudentPlanning } from '../../plans/application/student-planning.js';
 import {
   assertCanStart, assertInProgress, validateComment, validateSetRecord, WorkoutConflictError, WorkoutNotFoundError,
-  WorkoutRoutineNotFoundError, WorkoutSetNotFoundError, type Workout, type WorkoutSetInput,
+  WorkoutRoutineNotFoundError, WorkoutSetNotFoundError, type Workout, type WorkoutSetInput, type WorkoutSummary,
 } from '../domain/workout.js';
 import { WorkoutRepository, type WorkoutsToday, type WorkoutTransaction } from '../domain/workout.repository.js';
 
@@ -16,6 +16,14 @@ export class Workouts {
 
   today(studentId: number): Promise<WorkoutsToday> {
     return this.workouts.today(studentId, this.clock.today());
+  }
+
+  /**
+   * US-016: historial de entrenamientos cerrados (completados o abandonados). Incluye los de programas
+   * finalizados o eliminados: cada entrenamiento conserva su copia de la rutina.
+   */
+  history(studentId: number): Promise<WorkoutSummary[]> {
+    return this.workouts.history(studentId);
   }
 
   async get(studentId: number, workoutId: number): Promise<Workout> {

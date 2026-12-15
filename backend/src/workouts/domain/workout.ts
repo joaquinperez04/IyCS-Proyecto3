@@ -50,6 +50,25 @@ export interface Workout {
   exercises: WorkoutExercise[];
 }
 
+/** US-016: entrenamiento cerrado, resumido para el historial. */
+export interface WorkoutSummary {
+  id: number;
+  programId: number;
+  routineId: number;
+  routineName: string;
+  routinePosition: number;
+  status: Exclude<WorkoutStatus, 'in_progress'>;
+  workoutDate: string;
+  startedAt: string;
+  endedAt: string;
+  durationSeconds: number;
+  /** Series prescritas realizadas; las adicionales no se cuentan acá. */
+  doneSets: number;
+  prescribedSets: number;
+  /** Series adicionales realizadas además de las prescritas. */
+  extraSets: number;
+}
+
 /** Ejercicio de la rutina de origen, con lo necesario para copiar su prescripción. */
 export interface WorkoutSourceExercise {
   routineExerciseId: number;

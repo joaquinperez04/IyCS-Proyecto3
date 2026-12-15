@@ -12,10 +12,12 @@ type Draft = { amount: string; weight: string };
 type Rest = { exerciseName: string; endsAt: number; seconds: number };
 
 /** US-015: ejecución de una rutina. Cada serie se guarda al registrarla, así se puede retomar sin perder datos. */
-export function WorkoutPanel({ workoutId, onBack, onBusyChange }: {
+export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi plan' }: {
   workoutId: number;
   onBack: () => void;
   onBusyChange: (busy: boolean) => void;
+  /** US-016: desde el historial se vuelve al listado de entrenamientos. */
+  backLabel?: string;
 }) {
   const [workout, setWorkout] = useState<Workout | null>(null);
   const [loading, setLoading] = useState(true),
@@ -214,7 +216,7 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange }: {
     setDialog(null);
   }
 
-  const back = <button type="button" className="back" disabled={busy} onClick={onBack}><Icon name="back" />Mi plan</button>;
+  const back = <button type="button" className="back" disabled={busy} onClick={onBack}><Icon name="back" />{backLabel}</button>;
 
   if (!workout) {
     return <section aria-label="Entrenamiento" className="student-planning" aria-busy={loading}>
@@ -371,7 +373,7 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange }: {
           <button type="button" className="secondary" disabled={busy} onClick={() => setDialog('abandon')}>Abandonar</button>
           <button type="button" className="primary" disabled={busy} onClick={() => setDialog('complete')}>Finalizar entrenamiento</button>
         </>
-        : <button type="button" className="primary" onClick={onBack}>Volver a Mi plan</button>}
+        : <button type="button" className="primary" onClick={onBack}>Volver a {backLabel}</button>}
     </div>
 
     <Dialog

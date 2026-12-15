@@ -109,6 +109,7 @@
   .section-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:28px 0 10px; }
   .section-head:first-child { margin-top:0; }
   .section-head .primary { padding-inline:12px; flex-shrink:0; }
+  .section-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
   .section-head h2 { min-width:0; }
   .muted { color:var(--color-muted); }
   .small { font-size:13px; }

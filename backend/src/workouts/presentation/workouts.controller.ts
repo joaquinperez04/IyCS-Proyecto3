@@ -40,6 +40,13 @@ export class WorkoutsController {
     return this.run(() => this.workouts.today(request.session.userId!));
   }
 
+  /** US-016: se declara antes de `:id` para que «history» no se interprete como identificador. */
+  @Get('history')
+  @RequireRole('student')
+  history(@Req() request: Request) {
+    return this.run(() => this.workouts.history(request.session.userId!));
+  }
+
   @Get(':id')
   @RequireRole('student')
   get(@Param('id') rawId: string, @Req() request: Request) {
