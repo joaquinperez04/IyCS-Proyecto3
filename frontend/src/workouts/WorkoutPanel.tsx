@@ -3,7 +3,7 @@ import { Icon } from '../ui/Icon.tsx';
 import { Dialog } from '../ui/Dialog.tsx';
 import { formatRestTime, routineExerciseSummary } from '../plans/routine-exercises.ts';
 import {
-  addExtraSet, closeWorkout, formatElapsed, formatWorkoutDate, getWorkout, MAX_COMMENT_LENGTH, parseSetResult, recordWorkoutSet, removeExtraSet,
+  addExtraSet, completeWorkout, discardWorkout, formatElapsed, formatWorkoutDate, getWorkout, MAX_COMMENT_LENGTH, parseSetResult, recordWorkoutSet, removeExtraSet,
   saveExerciseComment, saveWorkoutComment, setResultDraft, setResultSummary, setStatusLabel, WorkoutError, workoutProgress, workoutReport, workoutStatusLabel,
   type SetResultErrors, type Workout, type WorkoutExercise, type WorkoutReport, type WorkoutSet,
 } from './workouts.ts';
@@ -36,7 +36,7 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi 
   // US-015: menú de tres puntos por ejercicio y comentarios en edición (texto sin guardar por ejercicio).
   const [menuFor, setMenuFor] = useState<number | null>(null);
   const [notes, setNotes] = useState<Record<number, string>>({});
-  const [dialog, setDialog] = useState<'complete' | 'abandon' | null>(null);
+  const [dialog, setDialog] = useState<'complete' | 'discard' | null>(null);
   // Reporte que se muestra al finalizar; ocupa el mismo diálogo que la confirmación.
   const [report, setReport] = useState<WorkoutReport | null>(null);
   const [rest, setRest] = useState<Rest | null>(null);
@@ -234,7 +234,7 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi 
     return saved !== null;
   }
 
-  async function close(action: 'complete' | 'abandon') {
+  async function finish() {
     // Un comentario escrito y no guardado se guarda antes de cerrar.
     if (workout && (comment.trim() || null) !== workout.comment && !await saveComment()) {
       setDialog(null);
@@ -250,18 +250,24 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi 
       }
     }
 
-    const closed = await run(signal => closeWorkout(workoutId, action, signal));
+    const closed = await run(signal => completeWorkout(workoutId, signal));
 
     if (closed) {
       setRest(null);
       window.scrollTo(0, 0);
-
-      if (action === 'complete') {
-        setReport(workoutReport(closed));
-      }
+      setReport(workoutReport(closed));
     }
 
     setDialog(null);
+  }
+
+  async function discard() {
+    // run aporta el bloqueo y los mensajes de error; el entrenamiento deja de existir, así que se vuelve atrás.
+    if (await run(async signal => { await discardWorkout(workoutId, signal); return workout!; })) {
+      setRest(null);
+      setDialog(null);
+      onBack();
+    }
   }
 
   const back = <button type="button" className="back" disabled={busy} onClick={onBack}><Icon name="back" />{backLabel}</button>;
@@ -281,6 +287,8 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi 
   }
 
   const progress = workoutProgress(workout);
+  // Sin ninguna serie realizada, finalizar no está permitido: el diálogo ofrece descartar.
+  const discarding = dialog === 'discard' || (dialog === 'complete' && !workout.exercises.some(exercise => exercise.sets.some(set => set.status === 'done')));
   const elapsed = (now - Date.parse(workout.startedAt)) / 1000;
   const restLeft = rest ? Math.max(0, Math.ceil((rest.endsAt - now) / 1000)) : 0;
 
@@ -305,7 +313,7 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi 
     </p>
     {!inProgress &&
       <p className="notice muted">
-        {workout.status === 'completed' ? 'Entrenamiento completado.' : 'Entrenamiento abandonado.'} Las series sin registrar quedaron como no realizadas.
+        Entrenamiento finalizado. Las series sin registrar quedaron como no realizadas.
       </p>}
     {actionError && <p role="alert" className="notice text-danger">{actionError}</p>}
 
@@ -457,7 +465,7 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi 
     <div className="form-actions">
       {inProgress
         ? <>
-          <button type="button" className="secondary" disabled={busy} onClick={() => setDialog('abandon')}>Abandonar</button>
+          <button type="button" className="secondary" disabled={busy} onClick={() => setDialog('discard')}>Descartar</button>
           <button type="button" className="primary" disabled={busy} onClick={() => setDialog('complete')}>Finalizar entrenamiento</button>
         </>
         : <button type="button" className="primary" onClick={onBack}>Volver a {backLabel}</button>}
@@ -465,29 +473,28 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi 
 
     <Dialog
       open={dialog !== null || report !== null}
-      title={report ? '¡Entrenamiento finalizado!' : dialog === 'abandon' ? '¿Abandonar el entrenamiento?' : '¿Finalizar el entrenamiento?'}
+      title={report ? '¡Entrenamiento finalizado!' : discarding ? '¿Descartar el entrenamiento?' : '¿Finalizar el entrenamiento?'}
       busy={busy}
       onClose={report ? () => { setReport(null); onBack(); } : () => setDialog(null)}
     >
       {report ? <ReportBody report={report} onClose={() => { setReport(null); onBack(); }} /> : <>
       <p>
-        {progress.pending > 0
-          ? `Las ${progress.pending} series pendientes quedarán como no realizadas. `
-          : ''}
-        {dialog === 'abandon'
-          ? 'Se conservan las series que registraste y podés volver a intentar esta rutina hoy.'
-          : 'Después no vas a poder modificar los registros.'}
+        {discarding
+          ? (dialog === 'complete' ? 'Todavía no registraste ninguna serie realizada, así que no se puede finalizar. ' : '') +
+            'Si lo descartás, se borra todo lo que cargaste y no queda registro. Podés volver a empezar esta rutina hoy.'
+          : (progress.pending > 0 ? `Las ${progress.pending} series pendientes quedarán como no realizadas. ` : '') +
+            'Después no vas a poder modificar los registros.'}
       </p>
       {actionError && <p role="alert" className="notice text-danger">{actionError}</p>}
       <div className="form-actions">
         <button type="button" className="secondary" disabled={busy} onClick={() => setDialog(null)}>Volver</button>
         <button
           type="button"
-          className={dialog === 'abandon' ? 'danger-button' : 'primary'}
+          className={discarding ? 'danger-button' : 'primary'}
           disabled={busy}
-          onClick={() => void close(dialog === 'abandon' ? 'abandon' : 'complete')}
+          onClick={() => void (discarding ? discard() : finish())}
         >
-          {busy ? 'Guardando…' : dialog === 'abandon' ? 'Abandonar' : 'Finalizar'}
+          {busy ? 'Guardando…' : discarding ? 'Descartar' : 'Finalizar'}
         </button>
       </div>
       </>}

@@ -49,7 +49,7 @@ export function WorkoutHistoryPanel({ title, context, load, onOpen, onBack, back
     {!loading && !error && entries?.length === 0 &&
       <div className="empty">
         <h2>Sin entrenamientos registrados</h2>
-        <p>Acá aparecerán los entrenamientos completados o abandonados.</p>
+        <p>Acá aparecerán los entrenamientos finalizados.</p>
       </div>}
     {entries && entries.length > 0 &&
       <ul aria-label="Entrenamientos realizados" className="list">

@@ -62,16 +62,19 @@ function fakeRepository(state) {
         status: state.status,
         findSet: async (id) => state.sets[id] ?? null,
         findExercise: async (id) => id === 40 ? { id: 40, measurementType: 'repetitions' } : null,
-        updateSet: async (id, record) => calls.push(['update', id, record]),
-        addSet: async (id, record) => calls.push(['add', id, record]),
+        updateSet: async (id, record, at) => calls.push(['update', id, record, at.toISOString()]),
+        addSet: async (id, record, at) => calls.push(['add', id, record, at.toISOString()]),
         removeSet: async (set) => calls.push(['remove', set.id]),
         setComment: async (comment) => calls.push(['comment', comment]),
         setExerciseComment: async (id, comment) => calls.push(['exercise-comment', id, comment]),
-        close: async (status, at) => calls.push(['close', status, at.toISOString()]),
+        hasDoneSets: async () => state.doneSets ?? true,
+        complete: async (at) => calls.push(['complete', at.toISOString()]),
+        discard: async () => calls.push(['discard']),
       });
     },
     async find(studentId, workoutId) { calls.push(['find', studentId, workoutId]); return state.found ? { id: workoutId } : null; },
     async today() { return { inProgress: null, completedRoutineIds: [] }; },
+    async closeIdle(since) { calls.push(['close-idle', since.toISOString()]); return 2; },
   };
 }
 
@@ -121,26 +124,37 @@ test('US-015: solo se modifica un entrenamiento en curso; las series prescritas 
   await service.exerciseComment(2, 30, 40, ' Dolor de hombro ');
   await service.exerciseComment(2, 30, 40, '  ');
   await service.complete(2, 30);
+  assert.equal(await service.discard(2, 30), undefined);
+  // Cierre automático: sin actividad desde 3 horas antes del reloj.
+  assert.equal(await service.closeIdle(), 2);
   assert.deepEqual(repository.calls.filter(([name]) => !['lock-workout', 'find'].includes(name)), [
-    ['update', 7, { status: 'done', repetitions: 10, durationSeconds: null, weightKg: 20 }],
-    ['add', 40, { status: 'done', repetitions: 6, durationSeconds: null, weightKg: null }],
+    ['update', 7, { status: 'done', repetitions: 10, durationSeconds: null, weightKg: 20 }, '2027-06-15T15:00:00.000Z'],
+    ['add', 40, { status: 'done', repetitions: 6, durationSeconds: null, weightKg: null }, '2027-06-15T15:00:00.000Z'],
     ['remove', 8],
     ['comment', 'Me costó la última serie'],
     ['exercise-comment', 40, 'Dolor de hombro'],
     ['exercise-comment', 40, null],
-    ['close', 'completed', '2027-06-15T15:00:00.000Z'],
+    ['complete', '2027-06-15T15:00:00.000Z'],
+    ['discard'],
+    ['close-idle', '2027-06-15T12:00:00.000Z'],
   ]);
+  // Sin ninguna serie realizada no se finaliza: se descarta.
+  state.doneSets = false;
+  const before = repository.calls.length;
+  await assert.rejects(service.complete(2, 30), (error) => error instanceof WorkoutConflictError && error.code === 'nothing-done');
+  assert.ok(repository.calls.slice(before).every(([name]) => name === 'lock-workout'));
+  state.doneSets = true;
   await assert.rejects(service.exerciseComment(2, 30, 99, 'x'), WorkoutSetNotFoundError);
   await assert.rejects(service.removeSet(2, 30, 7), (error) => error instanceof WorkoutConflictError && error.code === 'not-extra');
   await assert.rejects(service.recordSet(2, 30, 99, { status: 'not_done' }), WorkoutSetNotFoundError);
   await assert.rejects(service.addSet(2, 30, 99, { repetitions: 6 }), WorkoutSetNotFoundError);
   await assert.rejects(service.recordSet(2, 30, 8, { status: 'not_done' }), InvalidWorkoutSetError);
-  for (const status of ['completed', 'abandoned']) {
+  for (const status of ['completed']) {
     state.status = status;
     const before = repository.calls.length;
     for (const action of [() => service.recordSet(2, 30, 7, { status: 'not_done' }), () => service.addSet(2, 30, 40, { repetitions: 1 }),
       () => service.removeSet(2, 30, 8), () => service.comment(2, 30, 'x'), () => service.exerciseComment(2, 30, 40, 'x'),
-      () => service.complete(2, 30), () => service.abandon(2, 30)]) {
+      () => service.complete(2, 30), () => service.discard(2, 30)]) {
       await assert.rejects(action(), (error) => error instanceof WorkoutConflictError && error.code === 'not-in-progress');
     }
     assert.ok(repository.calls.slice(before).every(([name]) => name === 'lock-workout'));
@@ -152,7 +166,7 @@ test('US-015: presentación toma la identidad de la sesión, valida cuerpos e id
   const { WorkoutConflictError, WorkoutNotFoundError, InvalidWorkoutSetError } = await import('../dist/workouts/domain/workout.js');
   const calls = [];
   const record = (name) => async (...args) => { calls.push([name, ...args]); return { ok: true }; };
-  const controller = new WorkoutsController(Object.fromEntries(['today', 'get', 'start', 'recordSet', 'addSet', 'removeSet', 'comment', 'exerciseComment', 'complete', 'abandon'].map((name) => [name, record(name)])));
+  const controller = new WorkoutsController(Object.fromEntries(['today', 'get', 'start', 'recordSet', 'addSet', 'removeSet', 'comment', 'exerciseComment', 'complete', 'discard'].map((name) => [name, record(name)])));
   const request = { session: { userId: 2 } };
   await controller.today(request);
   await controller.get('30', request);
@@ -163,11 +177,11 @@ test('US-015: presentación toma la identidad de la sesión, valida cuerpos e id
   await controller.comment('30', { comment: null }, request);
   await controller.exerciseComment('30', '40', { comment: 'Hombro' }, request);
   await controller.complete('30', request);
-  await controller.abandon('30', request);
+  assert.equal(await controller.discard('30', request), undefined);
   assert.deepEqual(calls, [
     ['today', 2], ['get', 2, 30], ['start', 2, 5], ['recordSet', 2, 30, 7, { status: 'done', repetitions: 8, weightKg: 10 }],
     ['addSet', 2, 30, 40, { repetitions: 6 }], ['removeSet', 2, 30, 8], ['comment', 2, 30, null], ['exerciseComment', 2, 30, 40, 'Hombro'],
-    ['complete', 2, 30], ['abandon', 2, 30],
+    ['complete', 2, 30], ['discard', 2, 30],
   ]);
   const badRequest = (error) => error.getStatus() === 400;
   for (const body of [null, [], {}, { routineId: '5' }, { routineId: 5, studentId: 3 }, { routineId: 0 }, { routineId: 1.5 }]) assert.throws(() => controller.start(body, request), badRequest);
@@ -181,6 +195,7 @@ test('US-015: presentación toma la identidad de la sesión, valida cuerpos e id
   for (const id of ['0', '-1', '1.5', 'x', '4294967296']) {
     assert.throws(() => controller.get(id, request), badRequest);
     assert.throws(() => controller.complete(id, request), badRequest);
+    await assert.rejects(controller.discard(id, request), badRequest);
     assert.throws(() => controller.recordSet('30', id, { status: 'not_done' }, request), badRequest);
   }
   const failing = (error) => new WorkoutsController({ get: async () => { throw error; } });
@@ -190,7 +205,7 @@ test('US-015: presentación toma la identidad de la sesión, valida cuerpos e id
   await assert.rejects(failing(new Error('SQL y credenciales')).get('30', request), (error) => error.getStatus() === 500 && !JSON.stringify(error.getResponse()).includes('SQL'));
 });
 
-test('US-015: HTTP y MySQL registran entrenamientos completos, abandonados y concurrentes conservando la planificación copiada', { timeout: 60000 }, async (t) => {
+test('US-015: HTTP y MySQL registran entrenamientos finalizados, descartados, cerrados por inactividad y concurrentes conservando la planificación copiada', { timeout: 60000 }, async (t) => {
   const { NestFactory } = await import('@nestjs/core');
   const { DataSource } = await import('typeorm');
   const { AppModule } = await import('../dist/app.module.js');
@@ -261,7 +276,7 @@ test('US-015: HTTP y MySQL registran entrenamientos completos, abandonados y con
     await db.query(`INSERT INTO routine_exercises (routine_id, exercise_id, set_count, measurement_type, recommended_repetitions, recommended_duration_seconds, recommended_weight_kg, rest_seconds, recommended_rir)
       VALUES (?, ?, 3, 'repetitions', 8, NULL, 60.5, 90, 2), (?, ?, 2, 'duration', NULL, 45, NULL, 30, NULL)`, [routine, exercises[0], routine, exercises[1]]);
   };
-  for (const routine of [mine.routineA, mine.routineB, theirs.routineA]) await prescribe(routine);
+  for (const routine of [mine.routineA, mine.routineB, theirs.routineA, theirs.routineB]) await prescribe(routine);
 
   // Permisos: sin sesión 401; entrenador y administrador no registran entrenamientos.
   assert.equal((await call('me/workouts/today')).status, 401);
@@ -289,9 +304,9 @@ test('US-015: HTTP y MySQL registran entrenamientos completos, abandonados y con
   assert.equal(bodies.find((body, index) => simultaneous[index].status === 409).code, 'in-progress');
   let workout = bodies.find((body, index) => simultaneous[index].status === 201);
   assert.equal(Number((await db.query("SELECT COUNT(*) AS total FROM workouts WHERE student_id = ? AND status = 'in_progress'", [student.id]))[0].total), 1);
-  // Se abandona para empezar el caso principal desde la rutina A.
+  // Se descarta para empezar el caso principal desde la rutina A.
   if (workout.routineId !== mine.routineA) {
-    assert.equal((await call(`me/workouts/${workout.id}/abandon`, studentCookie, 'POST')).status, 200);
+    assert.equal((await call(`me/workouts/${workout.id}`, studentCookie, 'DELETE')).status, 204);
     response = await call('me/workouts', studentCookie, 'POST', { routineId: mine.routineA });
     assert.equal(response.status, 201);
     workout = await response.json();
@@ -362,7 +377,7 @@ test('US-015: HTTP y MySQL registran entrenamientos completos, abandonados y con
     [`me/workouts/${workout.id}/comment`, 'PUT', { comment: 'ajeno' }],
     [`me/workouts/${workout.id}/exercises/${squat.id}/comment`, 'PUT', { comment: 'ajeno' }],
     [`me/workouts/${workout.id}/complete`, 'POST'],
-    [`me/workouts/${workout.id}/abandon`, 'POST'],
+    [`me/workouts/${workout.id}`, 'DELETE'],
   ]) assert.equal((await call(path, otherCookie, method, body)).status, 404);
   // Una serie de otro entrenamiento no se acepta aunque exista.
   const otherWorkout = await (await call('me/workouts', otherCookie, 'POST', { routineId: theirs.routineA })).json();
@@ -388,6 +403,9 @@ test('US-015: HTTP y MySQL registran entrenamientos completos, abandonados y con
   assert.ok(completed.endedAt && completed.durationSeconds >= 0);
   assert.deepEqual(completed.exercises.map((entry) => entry.sets.map((set) => set.status)), [['done', 'not_done', 'not_done', 'done'], ['done', 'not_done']]);
   assert.equal(completed.exercises[0].sets[0].repetitions, 10);
+  // Cada serie que registró el alumno, realizada o no, guarda cuándo; las que cerró la finalización no.
+  const recorded = await db.query('SELECT s.status, s.recorded_at IS NOT NULL AS recorded FROM workout_sets s JOIN workout_exercises e ON e.id = s.workout_exercise_id WHERE e.workout_id = ? ORDER BY e.position, s.set_number', [workout.id]);
+  assert.deepEqual(recorded.map((row) => [row.status, Number(row.recorded)]), [['done', 1], ['not_done', 1], ['not_done', 0], ['done', 1], ['done', 1], ['not_done', 0]]);
   for (const [path, method, body] of [
     [`me/workouts/${workout.id}/sets/${squat.sets[2].id}`, 'PUT', { status: 'done', repetitions: 1 }],
     [`me/workouts/${workout.id}/exercises/${squat.id}/sets`, 'POST', { repetitions: 1 }],
@@ -395,7 +413,7 @@ test('US-015: HTTP y MySQL registran entrenamientos completos, abandonados y con
     [`me/workouts/${workout.id}/comment`, 'PUT', { comment: 'tarde' }],
     [`me/workouts/${workout.id}/exercises/${squat.id}/comment`, 'PUT', { comment: 'tarde' }],
     [`me/workouts/${workout.id}/complete`, 'POST'],
-    [`me/workouts/${workout.id}/abandon`, 'POST'],
+    [`me/workouts/${workout.id}`, 'DELETE'],
   ]) {
     response = await call(path, studentCookie, method, body);
     assert.equal(response.status, 409); assert.equal((await response.json()).code, 'not-in-progress');
@@ -406,18 +424,21 @@ test('US-015: HTTP y MySQL registran entrenamientos completos, abandonados y con
   response = await call('me/workouts', studentCookie, 'POST', { routineId: mine.routineA });
   assert.equal(response.status, 409); assert.equal((await response.json()).code, 'completed-today');
 
-  // Abandono: conserva lo realizado, cierra pendientes y permite volver a intentar la rutina.
+  // Sin ninguna serie realizada no se finaliza. Descartar borra todo y permite volver a empezar la rutina.
   let attempt = await (await call('me/workouts', studentCookie, 'POST', { routineId: mine.routineB })).json();
+  response = await call(`me/workouts/${attempt.id}/complete`, studentCookie, 'POST');
+  assert.equal(response.status, 409); assert.equal((await response.json()).code, 'nothing-done');
   await call(`me/workouts/${attempt.id}/sets/${attempt.exercises[0].sets[0].id}`, studentCookie, 'PUT', { status: 'done', repetitions: 8 });
-  response = await call(`me/workouts/${attempt.id}/abandon`, studentCookie, 'POST');
-  assert.equal(response.status, 200);
-  const abandoned = await response.json();
-  assert.equal(abandoned.status, 'abandoned'); assert.ok(abandoned.endedAt);
-  assert.deepEqual(abandoned.exercises[0].sets.map((set) => [set.status, set.repetitions]), [['done', 8], ['not_done', null], ['not_done', null]]);
-  assert.equal((await call(`me/workouts/${attempt.id}/sets/${attempt.exercises[0].sets[1].id}`, studentCookie, 'PUT', { status: 'not_done' })).status, 409);
+  response = await call(`me/workouts/${attempt.id}`, studentCookie, 'DELETE');
+  assert.equal(response.status, 204); assert.equal(await response.text(), '');
+  assert.equal((await call(`me/workouts/${attempt.id}`, studentCookie)).status, 404);
+  assert.equal((await call(`me/workouts/${attempt.id}`, studentCookie, 'DELETE')).status, 404);
+  assert.equal(Number((await db.query('SELECT COUNT(*) AS total FROM workout_exercises WHERE workout_id = ?', [attempt.id]))[0].total), 0);
+  assert.equal((await (await call('me/workouts/today', studentCookie)).json()).inProgress, null);
   response = await call('me/workouts', studentCookie, 'POST', { routineId: mine.routineB });
   assert.equal(response.status, 201);
   attempt = await response.json();
+  await call(`me/workouts/${attempt.id}/sets/${attempt.exercises[0].sets[0].id}`, studentCookie, 'PUT', { status: 'done', repetitions: 8 });
   assert.equal((await call(`me/workouts/${attempt.id}/complete`, studentCookie, 'POST')).status, 200);
   assert.deepEqual((await (await call('me/workouts/today', studentCookie)).json()).completedRoutineIds, [mine.routineA, mine.routineB].sort((a, b) => a - b));
 
@@ -436,13 +457,34 @@ test('US-015: HTTP y MySQL registran entrenamientos completos, abandonados y con
   assert.equal((await call('me/workouts', studentCookie, 'POST', { routineId: mine.routineB })).status, 404);
   // El otro alumno conserva su propio entrenamiento en curso.
   assert.equal((await (await call('me/workouts/today', otherCookie)).json()).inProgress.id, otherWorkout.id);
+
+  // Cierre automático tras 3 horas sin registrar series: con una realizada se finaliza a la hora de esa serie.
+  const { Workouts } = await import('../dist/workouts/application/workouts.js');
+  const service = app.get(Workouts), otherSet = otherWorkout.exercises[0].sets[0].id;
+  assert.equal((await call(`me/workouts/${otherWorkout.id}/sets/${otherSet}`, otherCookie, 'PUT', { status: 'done', repetitions: 5 })).status, 200);
+  await db.query('UPDATE workouts SET started_at = started_at - INTERVAL 5 HOUR WHERE id = ?', [otherWorkout.id]);
+  await service.closeIdle();
+  assert.equal((await (await call(`me/workouts/${otherWorkout.id}`, otherCookie)).json()).status, 'in_progress');
+  await db.query('UPDATE workout_sets SET recorded_at = recorded_at - INTERVAL 4 HOUR WHERE id = ?', [otherSet]);
+  const [{ recordedAt }] = await db.query('SELECT recorded_at AS recordedAt FROM workout_sets WHERE id = ?', [otherSet]);
+  await service.closeIdle();
+  const closedIdle = await (await call(`me/workouts/${otherWorkout.id}`, otherCookie)).json();
+  assert.equal(closedIdle.status, 'completed'); assert.equal(closedIdle.endedAt, recordedAt.toISOString());
+  assert.deepEqual(closedIdle.exercises[0].sets.map((set) => set.status), ['done', 'not_done', 'not_done']);
+  // Sin ninguna serie realizada se descarta.
+  const idle = await (await call('me/workouts', otherCookie, 'POST', { routineId: theirs.routineB })).json();
+  await db.query('UPDATE workouts SET started_at = started_at - INTERVAL 4 HOUR WHERE id = ?', [idle.id]);
+  await service.closeIdle();
+  assert.equal((await call(`me/workouts/${idle.id}`, otherCookie)).status, 404);
+  assert.equal(Number((await db.query('SELECT COUNT(*) AS total FROM workout_exercises WHERE workout_id = ?', [idle.id]))[0].total), 0);
 });
 
-test('US-015: la migración 015 se puede volver a ejecutar y MySQL rechaza datos incoherentes', { timeout: 30000 }, async (t) => {
+test('US-015: las migraciones 015 y 017 se pueden volver a ejecutar y MySQL rechaza datos incoherentes', { timeout: 30000 }, async (t) => {
   const { NestFactory } = await import('@nestjs/core');
   const { DataSource } = await import('typeorm');
   const { DatabaseModule } = await import('../dist/infrastructure/database/database.module.js');
   const { CreateWorkouts1792800000015 } = await import('../dist/infrastructure/database/migrations/1792800000015-create-workouts.js');
+  const { WorkoutDiscard1792800000017 } = await import('../dist/infrastructure/database/migrations/1792800000017-workout-discard.js');
   const app = await NestFactory.createApplicationContext(DatabaseModule, { logger: false });
   const db = app.get(DataSource);
   const { insertId: studentId } = await db.query("INSERT INTO users (first_name, last_name, email, password_hash, role) VALUES ('M', 'Igración', ?, 'x', 'student')", [`migration-015-${randomUUID()}@example.test`]);
@@ -464,6 +506,8 @@ test('US-015: la migración 015 se puede volver a ejecutar y MySQL rechaza datos
   try {
     await new CreateWorkouts1792800000015().up(runner);
     await new CreateWorkouts1792800000015().up(runner);
+    await new WorkoutDiscard1792800000017().up(runner);
+    await new WorkoutDiscard1792800000017().up(runner);
     const insertWorkout = (status, routineId, endedAt = status === 'in_progress' ? null : '2030-01-02 10:00:00') => runner.query(
       "INSERT INTO workouts (student_id, program_id, routine_id, routine_name, routine_position, status, workout_date, started_at, ended_at) VALUES (?, ?, ?, 'R', 1, ?, '2030-01-02', '2030-01-02 09:00:00', ?)",
       [studentId, programId, routineId, status, endedAt]);
@@ -473,8 +517,8 @@ test('US-015: la migración 015 se puede volver a ejecutar y MySQL rechaza datos
     await assert.rejects(insertWorkout('in_progress', 2), duplicate);
     await insertWorkout('completed', 1);
     await assert.rejects(insertWorkout('completed', 1), duplicate);
-    await insertWorkout('abandoned', 1);
-    await insertWorkout('abandoned', 1);
+    // El estado abandonado ya no existe.
+    await assert.rejects(insertWorkout('abandoned', 1), check);
     await assert.rejects(insertWorkout('completed', 3, null), check);
     await assert.rejects(insertWorkout('terminado', 3), check);
     const { insertId: entryId } = await runner.query("INSERT INTO workout_exercises (workout_id, position, exercise_id, exercise_name, measurement_type, set_count) VALUES (?, 1, ?, 'E', 'repetitions', 2)", [workoutId, exerciseId]);

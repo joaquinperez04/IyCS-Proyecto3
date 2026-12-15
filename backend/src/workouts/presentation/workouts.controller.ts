@@ -119,12 +119,12 @@ export class WorkoutsController {
     return this.run(() => this.workouts.complete(request.session.userId!, id));
   }
 
-  @Post(':id/abandon')
-  @HttpCode(200)
+  @Delete(':id')
+  @HttpCode(204)
   @RequireRole('student')
-  abandon(@Param('id') rawId: string, @Req() request: Request) {
+  async discard(@Param('id') rawId: string, @Req() request: Request): Promise<void> {
     const id = parseRouteId(rawId);
-    return this.run(() => this.workouts.abandon(request.session.userId!, id));
+    await this.run(() => this.workouts.discard(request.session.userId!, id));
   }
 
   private async run<T>(action: () => Promise<T>): Promise<T> {

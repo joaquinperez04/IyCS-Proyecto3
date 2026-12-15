@@ -2,24 +2,23 @@
 
 Lista de trabajo pendiente. Cada punto se borra al resolverlo; si al resolverlo se toma una decisión técnica, se anota en [decisiones-tecnicas.md](decisiones-tecnicas.md).
 
-## Reporte al final del entrenamiento
+## Récords personales (PR)
 
-- **PRs:** el reporte ya muestra duración, volumen, series y el resultado por ejercicio. Falta definir y agregar los récords personales.
+- **Definición:** el PR de un ejercicio es el peso máximo levantado, sin importar las repeticiones. Se calcula de la historia de series; no hace falta guardar nada nuevo.
+- **Dónde mostrarlo** (a futuro):
+  - en «Progreso», el PR de cada ejercicio;
+  - en «Mis entrenamientos», qué entrenamientos tuvieron un PR (conviene ordenar antes el frontend);
+  - en el reporte al finalizar, si se hizo un PR.
 
 ## Correcciones al informe
 
 - **US-014**, criterio «Consultar planificación anterior»: «Given: el alumno tiene programas finalizados. When: consulta su historial de planificación. Then: el sistema permite visualizar la información de esos programas sin modificarlos.»
 - **US-021**, criterio «Calcular el porcentaje de cumplimiento», Then: «cada serie vale la menor proporción entre lo realizado y lo prescrito en repeticiones (o duración) y en peso, cada una con un máximo del 100 %; el porcentaje del entrenamiento es el promedio de sus series.»
-- **US-022:** el informe incluye la asistencia de entrenadores; se decidió informar solo la de alumnos.
+- **US-022:** el informe incluye la asistencia de entrenadores; se decidió informar solo la de alumnos. Además, solo cuentan los entrenamientos finalizados.
+- **US-015 y US-016:** ya no existe abandonar. Un entrenamiento se finaliza (con al menos una serie realizada) o se descarta (se borra y no queda registro); sin actividad durante 3 horas se cierra solo. El historial muestra solo finalizados.
 - **Contradicciones internas** (el código sigue a la US):
   - Las reglas de negocio dicen que los programas inactivos no se modifican; US-010 permite modificar inactivos y activos.
   - El lenguaje ubicuo dice que las series de un ejercicio pueden tener valores distintos; US-013 dice que comparten la misma indicación.
-
-## A definir
-
-- **Salidas anormales del Event Storming** (relacionadas con las decisiones pendientes de la etapa 5 en decisiones-tecnicas.md):
-  - Un entrenamiento cancelado sin series no debería quedar en el historial ni en las métricas; hoy un abandonado siempre queda.
-  - Un entrenamiento que sigue en curso al cambiar el día debería cerrarse solo; hoy queda en curso hasta que el alumno lo cierre.
 
 ## Mejoras
 

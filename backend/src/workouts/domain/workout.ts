@@ -1,7 +1,7 @@
 import type { MeasurementType } from '../../plans/domain/routine-exercise.js';
 
-/** US-015: un entrenamiento está en curso hasta que el alumno lo completa o lo abandona. */
-export type WorkoutStatus = 'in_progress' | 'completed' | 'abandoned';
+/** US-015: un entrenamiento está en curso hasta que el alumno lo finaliza; si lo descarta, se borra. */
+export type WorkoutStatus = 'in_progress' | 'completed';
 /** Una serie sin registrar queda pendiente; al cerrar el entrenamiento pasa a no realizada. */
 export type WorkoutSetStatus = 'pending' | 'done' | 'not_done';
 
@@ -46,7 +46,7 @@ export interface Workout {
   workoutDate: string;
   startedAt: string;
   endedAt: string | null;
-  /** Segundos entre el inicio y el cierre; en un abandono, hasta el momento del abandono. */
+  /** Segundos entre el inicio y el cierre. */
   durationSeconds: number | null;
   comment: string | null;
   exercises: WorkoutExercise[];
@@ -119,7 +119,7 @@ export class WorkoutSetNotFoundError extends Error {
 }
 
 /** Motivos de conflicto; el frontend muestra su propio mensaje para cada uno. */
-export type WorkoutConflictCode = 'no-trainer' | 'routine-not-ready' | 'in-progress' | 'completed-today' | 'not-in-progress' | 'not-extra';
+export type WorkoutConflictCode = 'no-trainer' | 'routine-not-ready' | 'in-progress' | 'completed-today' | 'not-in-progress' | 'not-extra' | 'nothing-done';
 
 const conflictMessages: Record<WorkoutConflictCode, string> = {
   'no-trainer': 'Necesitás un entrenador vinculado para registrar entrenamientos.',
@@ -128,6 +128,7 @@ const conflictMessages: Record<WorkoutConflictCode, string> = {
   'completed-today': 'Ya completaste esta rutina hoy.',
   'not-in-progress': 'El entrenamiento ya no está en curso: es de solo lectura.',
   'not-extra': 'Solo se pueden quitar las series adicionales.',
+  'nothing-done': 'Para finalizar registrá al menos una serie realizada; si no, descartá el entrenamiento.',
 };
 
 export class WorkoutConflictError extends Error {

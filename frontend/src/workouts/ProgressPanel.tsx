@@ -55,7 +55,7 @@ export function ProgressPanel({ title, context, exerciseId, load, onOpen, onBack
     {!loading && !error && exerciseId === undefined && entries?.length === 0 &&
       <div className="empty">
         <h2>Todavía no hay progreso</h2>
-        <p>El progreso se calcula con las series realizadas en entrenamientos completados o abandonados.</p>
+        <p>El progreso se calcula con las series realizadas en entrenamientos finalizados.</p>
       </div>}
     {!loading && !error && exerciseId !== undefined && entries && !selected &&
       <div className="empty">

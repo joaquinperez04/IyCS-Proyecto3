@@ -7,7 +7,7 @@ export interface ComplianceSet {
   workoutId: number;
   workoutDate: string;
   routineName: string;
-  workoutStatus: Exclude<WorkoutStatus, 'in_progress'>;
+  workoutStatus: 'completed';
   exercisePosition: number;
   exerciseName: string;
   measurementType: MeasurementType;
