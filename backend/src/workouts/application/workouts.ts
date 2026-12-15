@@ -1,0 +1,92 @@
+import { Clock } from '../../shared/clock.js';
+import { StudentPlanning } from '../../plans/application/student-planning.js';
+import {
+  assertCanStart, assertInProgress, validateComment, validateSetRecord, WorkoutConflictError, WorkoutNotFoundError,
+  WorkoutRoutineNotFoundError, WorkoutSetNotFoundError, type Workout, type WorkoutSetInput,
+} from '../domain/workout.js';
+import { WorkoutRepository, type WorkoutsToday, type WorkoutTransaction } from '../domain/workout.repository.js';
+
+/** US-015: el alumno registra la ejecución de una rutina de su programa activo. */
+export class Workouts {
+  constructor(
+    private readonly workouts: WorkoutRepository,
+    private readonly planning: StudentPlanning,
+    private readonly clock: Clock,
+  ) {}
+
+  today(studentId: number): Promise<WorkoutsToday> {
+    return this.workouts.today(studentId, this.clock.today());
+  }
+
+  async get(studentId: number, workoutId: number): Promise<Workout> {
+    const workout = await this.workouts.find(studentId, workoutId);
+    if (!workout) throw new WorkoutNotFoundError();
+    return workout;
+  }
+
+  async start(studentId: number, routineId: number): Promise<Workout> {
+    // Igual que al consultar la planificación: el programa que llegó a su fecha se activa antes de usarse.
+    await this.planning.get(studentId);
+    const today = this.clock.today();
+    const id = await this.workouts.withStudent(studentId, async (transaction) => {
+      if (!await transaction.hasTrainer()) throw new WorkoutConflictError('no-trainer');
+      if (await transaction.hasInProgress()) throw new WorkoutConflictError('in-progress');
+      const source = await transaction.activeRoutine(routineId);
+      if (!source) throw new WorkoutRoutineNotFoundError();
+      assertCanStart(source);
+      // Un abandono no cuenta: la misma rutina se puede volver a intentar en el día.
+      if (await transaction.completedOn(routineId, today)) throw new WorkoutConflictError('completed-today');
+      return transaction.insert(source, today, this.clock.now());
+    });
+    return this.get(studentId, id);
+  }
+
+  recordSet(studentId: number, workoutId: number, setId: number, input: WorkoutSetInput): Promise<Workout> {
+    return this.write(studentId, workoutId, async (transaction) => {
+      const set = await transaction.findSet(setId);
+      if (!set) throw new WorkoutSetNotFoundError();
+      await transaction.updateSet(setId, validateSetRecord(set.measurementType, input, set.extra));
+    });
+  }
+
+  /** Serie realizada además de las prescritas: no cambia la cantidad prescrita. */
+  addSet(studentId: number, workoutId: number, workoutExerciseId: number, input: WorkoutSetInput): Promise<Workout> {
+    return this.write(studentId, workoutId, async (transaction) => {
+      const exercise = await transaction.findExercise(workoutExerciseId);
+      if (!exercise) throw new WorkoutSetNotFoundError();
+      await transaction.addSet(exercise.id, validateSetRecord(exercise.measurementType, { ...input, status: 'done' }, true));
+    });
+  }
+
+  removeSet(studentId: number, workoutId: number, setId: number): Promise<Workout> {
+    return this.write(studentId, workoutId, async (transaction) => {
+      const set = await transaction.findSet(setId);
+      if (!set) throw new WorkoutSetNotFoundError();
+      // Las series prescritas no se quitan: se marcan como no realizadas.
+      if (!set.extra) throw new WorkoutConflictError('not-extra');
+      await transaction.removeSet(set);
+    });
+  }
+
+  comment(studentId: number, workoutId: number, value: unknown): Promise<Workout> {
+    const comment = validateComment(value);
+    return this.write(studentId, workoutId, (transaction) => transaction.setComment(comment));
+  }
+
+  complete(studentId: number, workoutId: number): Promise<Workout> {
+    return this.write(studentId, workoutId, (transaction) => transaction.close('completed', this.clock.now()));
+  }
+
+  abandon(studentId: number, workoutId: number): Promise<Workout> {
+    return this.write(studentId, workoutId, (transaction) => transaction.close('abandoned', this.clock.now()));
+  }
+
+  /** Toda modificación exige que el entrenamiento propio siga en curso, bajo su bloqueo. */
+  private async write(studentId: number, workoutId: number, action: (transaction: WorkoutTransaction) => Promise<void>): Promise<Workout> {
+    await this.workouts.withWorkout(studentId, workoutId, async (transaction) => {
+      assertInProgress(transaction);
+      await action(transaction);
+    });
+    return this.get(studentId, workoutId);
+  }
+}

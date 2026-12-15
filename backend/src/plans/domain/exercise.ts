@@ -32,7 +32,7 @@ export class InvalidExerciseError extends Error {
 }
 
 export class ExerciseInUseError extends Error {
-  constructor() { super('El ejercicio está incluido en rutinas y no se puede eliminar. Quitalo de esas rutinas antes.'); }
+  constructor() { super('El ejercicio está incluido en rutinas o en entrenamientos registrados y no se puede eliminar.'); }
 }
 
 const exerciseLimits: Record<keyof ExerciseInput, number> = { name: 300, bodyPart: 100, equipment: 100, target: 100, instructions: 5000 };
