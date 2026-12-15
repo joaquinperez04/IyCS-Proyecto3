@@ -66,6 +66,7 @@ function fakeRepository(state) {
         addSet: async (id, record) => calls.push(['add', id, record]),
         removeSet: async (set) => calls.push(['remove', set.id]),
         setComment: async (comment) => calls.push(['comment', comment]),
+        setExerciseComment: async (id, comment) => calls.push(['exercise-comment', id, comment]),
         close: async (status, at) => calls.push(['close', status, at.toISOString()]),
       });
     },
@@ -117,14 +118,19 @@ test('US-015: solo se modifica un entrenamiento en curso; las series prescritas 
   await service.addSet(2, 30, 40, { repetitions: 6 });
   await service.removeSet(2, 30, 8);
   await service.comment(2, 30, ' Me costó la última serie ');
+  await service.exerciseComment(2, 30, 40, ' Dolor de hombro ');
+  await service.exerciseComment(2, 30, 40, '  ');
   await service.complete(2, 30);
   assert.deepEqual(repository.calls.filter(([name]) => !['lock-workout', 'find'].includes(name)), [
     ['update', 7, { status: 'done', repetitions: 10, durationSeconds: null, weightKg: 20 }],
     ['add', 40, { status: 'done', repetitions: 6, durationSeconds: null, weightKg: null }],
     ['remove', 8],
     ['comment', 'Me costó la última serie'],
+    ['exercise-comment', 40, 'Dolor de hombro'],
+    ['exercise-comment', 40, null],
     ['close', 'completed', '2027-06-15T15:00:00.000Z'],
   ]);
+  await assert.rejects(service.exerciseComment(2, 30, 99, 'x'), WorkoutSetNotFoundError);
   await assert.rejects(service.removeSet(2, 30, 7), (error) => error instanceof WorkoutConflictError && error.code === 'not-extra');
   await assert.rejects(service.recordSet(2, 30, 99, { status: 'not_done' }), WorkoutSetNotFoundError);
   await assert.rejects(service.addSet(2, 30, 99, { repetitions: 6 }), WorkoutSetNotFoundError);
@@ -133,7 +139,8 @@ test('US-015: solo se modifica un entrenamiento en curso; las series prescritas 
     state.status = status;
     const before = repository.calls.length;
     for (const action of [() => service.recordSet(2, 30, 7, { status: 'not_done' }), () => service.addSet(2, 30, 40, { repetitions: 1 }),
-      () => service.removeSet(2, 30, 8), () => service.comment(2, 30, 'x'), () => service.complete(2, 30), () => service.abandon(2, 30)]) {
+      () => service.removeSet(2, 30, 8), () => service.comment(2, 30, 'x'), () => service.exerciseComment(2, 30, 40, 'x'),
+      () => service.complete(2, 30), () => service.abandon(2, 30)]) {
       await assert.rejects(action(), (error) => error instanceof WorkoutConflictError && error.code === 'not-in-progress');
     }
     assert.ok(repository.calls.slice(before).every(([name]) => name === 'lock-workout'));
@@ -145,7 +152,7 @@ test('US-015: presentación toma la identidad de la sesión, valida cuerpos e id
   const { WorkoutConflictError, WorkoutNotFoundError, InvalidWorkoutSetError } = await import('../dist/workouts/domain/workout.js');
   const calls = [];
   const record = (name) => async (...args) => { calls.push([name, ...args]); return { ok: true }; };
-  const controller = new WorkoutsController(Object.fromEntries(['today', 'get', 'start', 'recordSet', 'addSet', 'removeSet', 'comment', 'complete', 'abandon'].map((name) => [name, record(name)])));
+  const controller = new WorkoutsController(Object.fromEntries(['today', 'get', 'start', 'recordSet', 'addSet', 'removeSet', 'comment', 'exerciseComment', 'complete', 'abandon'].map((name) => [name, record(name)])));
   const request = { session: { userId: 2 } };
   await controller.today(request);
   await controller.get('30', request);
@@ -154,17 +161,23 @@ test('US-015: presentación toma la identidad de la sesión, valida cuerpos e id
   await controller.addSet('30', '40', { repetitions: 6 }, request);
   await controller.removeSet('30', '8', request);
   await controller.comment('30', { comment: null }, request);
+  await controller.exerciseComment('30', '40', { comment: 'Hombro' }, request);
   await controller.complete('30', request);
   await controller.abandon('30', request);
   assert.deepEqual(calls, [
     ['today', 2], ['get', 2, 30], ['start', 2, 5], ['recordSet', 2, 30, 7, { status: 'done', repetitions: 8, weightKg: 10 }],
-    ['addSet', 2, 30, 40, { repetitions: 6 }], ['removeSet', 2, 30, 8], ['comment', 2, 30, null], ['complete', 2, 30], ['abandon', 2, 30],
+    ['addSet', 2, 30, 40, { repetitions: 6 }], ['removeSet', 2, 30, 8], ['comment', 2, 30, null], ['exerciseComment', 2, 30, 40, 'Hombro'],
+    ['complete', 2, 30], ['abandon', 2, 30],
   ]);
   const badRequest = (error) => error.getStatus() === 400;
   for (const body of [null, [], {}, { routineId: '5' }, { routineId: 5, studentId: 3 }, { routineId: 0 }, { routineId: 1.5 }]) assert.throws(() => controller.start(body, request), badRequest);
   for (const body of [null, {}, { repetitions: 8 }, { status: 'done', extra: true }, { status: 'done', studentId: 3 }]) assert.throws(() => controller.recordSet('30', '7', body, request), badRequest);
   for (const body of [null, { status: 'done', repetitions: 8 }, { setNumber: 2 }]) assert.throws(() => controller.addSet('30', '40', body, request), badRequest);
-  for (const body of [null, {}, { comment: 'x', other: 1 }]) assert.throws(() => controller.comment('30', body, request), badRequest);
+  for (const body of [null, {}, { comment: 'x', other: 1 }]) {
+    assert.throws(() => controller.comment('30', body, request), badRequest);
+    assert.throws(() => controller.exerciseComment('30', '40', body, request), badRequest);
+  }
+  assert.throws(() => controller.exerciseComment('30', 'x', { comment: 'x' }, request), badRequest);
   for (const id of ['0', '-1', '1.5', 'x', '4294967296']) {
     assert.throws(() => controller.get(id, request), badRequest);
     assert.throws(() => controller.complete(id, request), badRequest);
@@ -332,6 +345,14 @@ test('US-015: HTTP y MySQL registran entrenamientos completos, abandonados y con
   workout = await response.json();
   assert.equal(workout.comment, 'Buena sesión');
   assert.equal((await call(`me/workouts/${workout.id}/comment`, studentCookie, 'PUT', { comment: 'x'.repeat(2001) })).status, 400);
+  // Comentario por ejercicio (US-015): se guarda solo en ese ejercicio.
+  assert.equal(workout.exercises[0].comment, null);
+  response = await call(`me/workouts/${workout.id}/exercises/${squat.id}/comment`, studentCookie, 'PUT', { comment: '  Molestia en la rodilla  ' });
+  assert.equal(response.status, 200);
+  workout = await response.json();
+  assert.deepEqual(workout.exercises.map((entry) => entry.comment), ['Molestia en la rodilla', null]);
+  assert.equal((await call(`me/workouts/${workout.id}/exercises/${squat.id}/comment`, studentCookie, 'PUT', { comment: 'x'.repeat(2001) })).status, 400);
+  assert.equal((await call(`me/workouts/${workout.id}/exercises/999999999/comment`, studentCookie, 'PUT', { comment: 'x' })).status, 404);
 
   // Otro alumno no ve ni modifica el entrenamiento: responde como inexistente.
   assert.equal((await call(`me/workouts/${workout.id}`, otherCookie)).status, 404);
@@ -339,6 +360,7 @@ test('US-015: HTTP y MySQL registran entrenamientos completos, abandonados y con
     [`me/workouts/${workout.id}/sets/${squat.sets[2].id}`, 'PUT', { status: 'not_done' }],
     [`me/workouts/${workout.id}/exercises/${squat.id}/sets`, 'POST', { repetitions: 1 }],
     [`me/workouts/${workout.id}/comment`, 'PUT', { comment: 'ajeno' }],
+    [`me/workouts/${workout.id}/exercises/${squat.id}/comment`, 'PUT', { comment: 'ajeno' }],
     [`me/workouts/${workout.id}/complete`, 'POST'],
     [`me/workouts/${workout.id}/abandon`, 'POST'],
   ]) assert.equal((await call(path, otherCookie, method, body)).status, 404);
@@ -371,6 +393,7 @@ test('US-015: HTTP y MySQL registran entrenamientos completos, abandonados y con
     [`me/workouts/${workout.id}/exercises/${squat.id}/sets`, 'POST', { repetitions: 1 }],
     [`me/workouts/${workout.id}/sets/${extra.id}`, 'DELETE'],
     [`me/workouts/${workout.id}/comment`, 'PUT', { comment: 'tarde' }],
+    [`me/workouts/${workout.id}/exercises/${squat.id}/comment`, 'PUT', { comment: 'tarde' }],
     [`me/workouts/${workout.id}/complete`, 'POST'],
     [`me/workouts/${workout.id}/abandon`, 'POST'],
   ]) {

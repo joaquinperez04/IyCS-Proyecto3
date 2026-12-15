@@ -2,18 +2,18 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   addExtraSet, closeWorkout, formatElapsed, getWorkout, getWorkoutsToday, isWorkout, parseSetResult, recordWorkoutSet, removeExtraSet,
-  saveWorkoutComment, setResultDraft, setResultSummary, startWorkout, workoutProgress,
+  saveExerciseComment, saveWorkoutComment, setResultDraft, setResultSummary, startWorkout, workoutProgress,
 } from '../src/workouts/workouts.ts';
 
 const set = (id, setNumber, values = {}) => ({ id, setNumber, extra: false, status: 'pending', repetitions: null, durationSeconds: null, weightKg: null, ...values });
 const squat = {
   id: 40, position: 1, exerciseId: 6, exerciseName: 'Sentadilla', measurementType: 'repetitions', setCount: 2,
-  recommendedRepetitions: 8, recommendedDurationSeconds: null, recommendedWeightKg: 60.5, restSeconds: 90, recommendedRir: 2,
+  recommendedRepetitions: 8, recommendedDurationSeconds: null, recommendedWeightKg: 60.5, restSeconds: 90, recommendedRir: 2, comment: null,
   sets: [set(1, 1, { status: 'done', repetitions: 10, weightKg: 62.5 }), set(2, 2)],
 };
 const plank = {
   id: 41, position: 2, exerciseId: 7, exerciseName: 'Plancha', measurementType: 'duration', setCount: 1,
-  recommendedRepetitions: null, recommendedDurationSeconds: 45, recommendedWeightKg: null, restSeconds: null, recommendedRir: null,
+  recommendedRepetitions: null, recommendedDurationSeconds: 45, recommendedWeightKg: null, restSeconds: null, recommendedRir: null, comment: 'Me costó',
   sets: [set(3, 1, { status: 'not_done' })],
 };
 const workout = {
@@ -52,6 +52,8 @@ test('US-015: cada escritura usa su ruta, método y cuerpo, y espera el entrenam
   await removeExtraSet(30, 9, t.signal);
   await saveWorkoutComment(30, '  Bien  ', t.signal);
   await saveWorkoutComment(30, '   ', t.signal);
+  await saveExerciseComment(30, 40, '  Hombro  ', t.signal);
+  await saveExerciseComment(30, 40, '', t.signal);
   await closeWorkout(30, 'complete', t.signal);
   await closeWorkout(30, 'abandon', t.signal);
   assert.deepEqual(calls, [
@@ -62,11 +64,17 @@ test('US-015: cada escritura usa su ruta, método y cuerpo, y espera el entrenam
     ['/30/sets/9', 'DELETE', undefined],
     ['/30/comment', 'PUT', { comment: 'Bien' }],
     ['/30/comment', 'PUT', { comment: null }],
+    ['/30/exercises/40/comment', 'PUT', { comment: 'Hombro' }],
+    ['/30/exercises/40/comment', 'PUT', { comment: null }],
     ['/30/complete', 'POST', undefined],
     ['/30/abandon', 'POST', undefined],
   ]);
   await assert.rejects(saveWorkoutComment(30, 'x'.repeat(2001), t.signal), error => error.status === 400);
-  assert.equal(calls.length, 9);
+  await assert.rejects(saveExerciseComment(30, 40, 'x'.repeat(2001), t.signal), error => error.status === 400);
+  await assert.rejects(saveExerciseComment(30, 0, 'x', t.signal));
+  assert.equal(calls.length, 11);
+  // Un comentario de ejercicio vacío o ausente hace inválida la respuesta.
+  for (const comment of ['  ', undefined]) assert.equal(isWorkout({ ...workout, exercises: [{ ...squat, comment }, plank] }), false);
 });
 
 test('US-015: muestra un mensaje propio para cada conflicto sin exponer el texto del servidor', async t => {

@@ -40,6 +40,7 @@ export interface WorkoutTransaction {
   /** Quita la serie y renumera las siguientes del mismo ejercicio. */
   removeSet(set: LockedWorkoutSet): Promise<void>;
   setComment(comment: string | null): Promise<void>;
+  setExerciseComment(workoutExerciseId: number, comment: string | null): Promise<void>;
   /** Cierra el entrenamiento: las series pendientes pasan a no realizadas. */
   close(status: Exclude<WorkoutStatus, 'in_progress'>, endedAt: Date): Promise<void>;
 }

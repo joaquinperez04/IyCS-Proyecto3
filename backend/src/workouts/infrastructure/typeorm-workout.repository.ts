@@ -80,6 +80,9 @@ export class TypeOrmWorkoutRepository extends WorkoutRepository {
               [set.workoutExerciseId, set.setNumber]);
           },
           setComment: async (comment) => { await manager.query('UPDATE workouts SET comment = ? WHERE id = ?', [comment, workoutId]); },
+          setExerciseComment: async (workoutExerciseId, comment) => {
+            await manager.query('UPDATE workout_exercises SET comment = ? WHERE id = ? AND workout_id = ?', [comment, workoutExerciseId, workoutId]);
+          },
           close: async (status, endedAt) => {
             await manager.query(`
               UPDATE workout_sets s JOIN workout_exercises e ON e.id = s.workout_exercise_id
@@ -105,7 +108,7 @@ export class TypeOrmWorkoutRepository extends WorkoutRepository {
     const exercises: Row[] = await this.db.query(`
       SELECT id, position, exercise_id AS exerciseId, exercise_name AS exerciseName, measurement_type AS measurementType, set_count AS setCount,
              recommended_repetitions AS recommendedRepetitions, recommended_duration_seconds AS recommendedDurationSeconds,
-             recommended_weight_kg AS recommendedWeightKg, rest_seconds AS restSeconds, recommended_rir AS recommendedRir
+             recommended_weight_kg AS recommendedWeightKg, rest_seconds AS restSeconds, recommended_rir AS recommendedRir, comment
       FROM workout_exercises WHERE workout_id = ? ORDER BY position
     `, [workoutId]);
     const sets: Row[] = await this.db.query(`
@@ -128,6 +131,7 @@ export class TypeOrmWorkoutRepository extends WorkoutRepository {
         recommendedDurationSeconds: exercise.recommendedDurationSeconds as number | null,
         recommendedWeightKg: decimal(exercise.recommendedWeightKg as string | null), restSeconds: exercise.restSeconds as number | null,
         recommendedRir: exercise.recommendedRir as number | null,
+        comment: exercise.comment as string | null,
         sets: sets.filter((set) => set.workoutExerciseId === exercise.id).map((set): WorkoutSet => ({
           id: set.id as number, setNumber: set.setNumber as number, extra: (set.setNumber as number) > (exercise.setCount as number),
           status: set.status as WorkoutSetStatus, repetitions: set.repetitions as number | null,

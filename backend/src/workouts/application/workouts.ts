@@ -87,6 +87,15 @@ export class Workouts {
     return this.write(studentId, workoutId, (transaction) => transaction.setComment(comment));
   }
 
+  /** US-015: comentario sobre un ejercicio del entrenamiento, con las mismas reglas que el general. */
+  exerciseComment(studentId: number, workoutId: number, workoutExerciseId: number, value: unknown): Promise<Workout> {
+    const comment = validateComment(value);
+    return this.write(studentId, workoutId, async (transaction) => {
+      if (!await transaction.findExercise(workoutExerciseId)) throw new WorkoutSetNotFoundError();
+      await transaction.setExerciseComment(workoutExerciseId, comment);
+    });
+  }
+
   complete(studentId: number, workoutId: number): Promise<Workout> {
     return this.write(studentId, workoutId, (transaction) => transaction.close('completed', this.clock.now()));
   }

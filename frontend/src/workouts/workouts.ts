@@ -28,6 +28,8 @@ export interface WorkoutExercise {
   recommendedWeightKg: number | null;
   restSeconds: number | null;
   recommendedRir: number | null;
+  /** US-015: observación del alumno sobre este ejercicio. */
+  comment: string | null;
   sets: WorkoutSet[];
 }
 
@@ -132,10 +134,14 @@ function isWorkoutSet(value: unknown, exercise: { measurementType: MeasurementTy
     value.repetitions === null && value.durationSeconds === null && value.weightKg === null;
 }
 
+function isComment(value: unknown): boolean {
+  return value === null || (typeof value === 'string' && value.trim() !== '' && [...value].length <= MAX_COMMENT_LENGTH);
+}
+
 function isWorkoutExercise(value: unknown, position: number): value is WorkoutExercise {
   if (!isRecordWithKeys(value, [
     'id', 'position', 'exerciseId', 'exerciseName', 'measurementType', 'setCount', 'recommendedRepetitions',
-    'recommendedDurationSeconds', 'recommendedWeightKg', 'restSeconds', 'recommendedRir', 'sets',
+    'recommendedDurationSeconds', 'recommendedWeightKg', 'restSeconds', 'recommendedRir', 'comment', 'sets',
   ])) {
     return false;
   }
@@ -147,7 +153,7 @@ function isWorkoutExercise(value: unknown, position: number): value is WorkoutEx
     (measurementType !== 'repetitions' && measurementType !== 'duration') || !isCount(value.setCount) ||
     !isOptional(value.recommendedRepetitions, isCount) || !isOptional(value.recommendedDurationSeconds, isCount) ||
     !isOptional(value.recommendedWeightKg, isWeight) || !isOptional(value.restSeconds, isSmall) || !isOptional(value.recommendedRir, isSmall) ||
-    !Array.isArray(value.sets)) {
+    !isComment(value.comment) || !Array.isArray(value.sets)) {
     return false;
   }
 
@@ -176,8 +182,7 @@ export function isWorkout(value: unknown): value is Workout {
     (inProgress
       ? value.endedAt === null && value.durationSeconds === null
       : isInstant(value.endedAt) && typeof value.durationSeconds === 'number' && Number.isSafeInteger(value.durationSeconds) && value.durationSeconds >= 0) &&
-    (value.comment === null || (typeof value.comment === 'string' && value.comment.trim() !== '' && [...value.comment].length <= MAX_COMMENT_LENGTH)) &&
-    Array.isArray(value.exercises) && value.exercises.length > 0 &&
+    isComment(value.comment) && Array.isArray(value.exercises) && value.exercises.length > 0 &&
     value.exercises.every((exercise, index) => isWorkoutExercise(exercise, index + 1)) &&
     // Al cerrar, ninguna serie queda pendiente.
     (inProgress || value.exercises.every(exercise => (exercise as WorkoutExercise).sets.every(set => set.status !== 'pending')));
@@ -347,6 +352,17 @@ export async function saveWorkoutComment(workoutId: number, comment: string, sig
   }
 
   return workoutFrom(request(`/${workoutId}/comment`, signal, 'PUT', 200, { comment: comment.trim() || null }), workoutId);
+}
+
+/** US-015: comentario sobre un ejercicio; vacío lo borra. */
+export async function saveExerciseComment(workoutId: number, workoutExerciseId: number, comment: string, signal: AbortSignal): Promise<Workout> {
+  checkId(workoutId, workoutExerciseId);
+
+  if ([...comment.trim()].length > MAX_COMMENT_LENGTH) {
+    throw new WorkoutError(`Ingresá un comentario de hasta ${MAX_COMMENT_LENGTH} caracteres.`, 400);
+  }
+
+  return workoutFrom(request(`/${workoutId}/exercises/${workoutExerciseId}/comment`, signal, 'PUT', 200, { comment: comment.trim() || null }), workoutId);
 }
 
 export async function closeWorkout(workoutId: number, action: 'complete' | 'abandon', signal: AbortSignal): Promise<Workout> {
