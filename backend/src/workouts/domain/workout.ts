@@ -22,6 +22,11 @@ export interface WorkoutExercise {
   position: number;
   exerciseId: number;
   exerciseName: string;
+  /** Músculo principal y equipamiento, tomados del catálogo al consultar (pueden estar vacíos). */
+  target: string;
+  equipment: string;
+  /** Cómo se hace, según el catálogo. */
+  instructions: string;
   measurementType: MeasurementType;
   setCount: number;
   recommendedRepetitions: number | null;

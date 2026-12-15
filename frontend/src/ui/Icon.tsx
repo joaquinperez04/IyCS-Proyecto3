@@ -10,7 +10,9 @@ const paths = {
   edit: 'm16 3 5 5-12 12-6 1 1-6ZM14 5l5 5',
   settings: 'm9 4.5 .5-2h5l.5 2 2 1 2-.5 2.5 4-1.5 1.5v3l1.5 1.5-2.5 4-2-.5-2 1-.5 2h-5l-.5-2-2-1-2 .5-2.5-4L4 13.5v-3L2.5 9l2.5-4 2 .5Z',
   more: '',
+  dumbbell: 'M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11',
+  info: 'M12 11v6M12 7.5v.01',
 };
 export function Icon({ name }: { name: keyof typeof paths }) {
-  return <svg className="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} />{name === 'users' && <circle cx="9" cy="8" r="3" />}{name === 'search' && <circle cx="10.5" cy="10.5" r="6.5" />}{name === 'settings' && <circle cx="12" cy="12" r="3" />}{name === 'more' && [5, 12, 19].map(cy => <circle key={cy} cx="12" cy={cy} r="1.6" fill="currentColor" stroke="none" />)}</svg>;
+  return <svg className="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} />{name === 'users' && <circle cx="9" cy="8" r="3" />}{name === 'search' && <circle cx="10.5" cy="10.5" r="6.5" />}{name === 'settings' && <circle cx="12" cy="12" r="3" />}{name === 'info' && <circle cx="12" cy="12" r="9" />}{name === 'more' && [5, 12, 19].map(cy => <circle key={cy} cx="12" cy={cy} r="1.6" fill="currentColor" stroke="none" />)}</svg>;
 }

@@ -26,7 +26,8 @@ Lista de trabajo pendiente. Cada punto se borra al resolverlo; si al resolverlo 
 
 - **Programas del entrenador:** separarlos por estado (activo, inactivos, finalizados). Hoy salen en una sola lista y el programa vigente se pierde entre los demás.
 - **Jerarquía de las pantallas:** el diseño no deja claro qué es lo principal de cada página.
-- **Pantalla del entrenamiento:** más compacta y fácil de usar, sin información repetida. El tiempo del entrenamiento y el del descanso tienen que quedar fijos y visibles todo el tiempo.
+- **Nombres de los ejercicios en castellano** y con mayúsculas correctas (1324 nombres). Criterio a definir: castellano completo o respetar la jerga del gimnasio.
+- **Historial en la barra inferior:** idea para más adelante.
 - **Gráficas de progreso:** obligatorias, para ver la mejora de cada ejercicio.
 - **Contenido de «Progreso»:** revisar si muestra datos innecesarios.
 - **Acceso a «Progreso»:** pasarlo a la barra lateral.

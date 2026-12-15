@@ -174,6 +174,18 @@ Se implementó lo mínimo indicado entre paréntesis; conviene confirmarlo:
 - **Cierre automático:** cada 15 minutos el backend busca entrenamientos en curso sin actividad hace 3 horas (desde la última serie registrada o, si no hay, desde el inicio). Con alguna serie realizada se finalizan con `ended_at` = hora de la última serie realizada; sin ninguna se descartan. No corre al arrancar el backend, así que el cierre puede demorar hasta 15 minutos más. Cada entrenamiento se vuelve a comprobar bajo bloqueo antes de cerrarlo.
 - **Datos existentes:** la migración pasó los abandonados con series realizadas a finalizados y borró el resto (y los que chocaban con otro finalizado de la misma rutina ese día). El estado `abandoned` ya no es válido en MySQL.
 
+### Pantalla compacta del entrenamiento
+
+- **Encabezado fijo** al bajar: rutina, menú ⋮ (comentario general y descartar), «Finalizar» y la línea con fecha, día, estado, tiempo y `registradas/prescritas series`.
+- **Una fila por serie:** peso y repeticiones (o tiempo) con botones − y + (2,5 kg, 1 repetición, 5 segundos) y una casilla. Los campos se pueden escribir (peso con coma). Marcar la casilla guarda la serie como realizada; la fila queda resaltada y fija hasta desmarcarla (vuelve a pendiente con los mismos valores). Desmarcar una serie adicional la quita. No hay «No la hice»: al finalizar, lo no marcado queda como no realizado.
+- **Sin parpadeo:** registrar una serie se guarda en segundo plano (no bloquea la pantalla ni la navegación y no se cancela al salir); la casilla cambia al instante y vuelve atrás si falla.
+- **Músculo, equipamiento e instrucciones:** cada ejercicio del entrenamiento incluye `target`, `equipment` e `instructions`, leídos del catálogo al consultar. «Cómo se hace» (menú ⋮ del ejercicio, también en solo lectura) muestra las instrucciones en un diálogo; el dataset no trae imágenes.
+- **Retomar desde la navegación:** con un entrenamiento en curso aparece un botón circular en el centro de la barra inferior (flotante) y «Retomar entrenamiento» en la lateral. La navegación consulta `me/workouts/today` al cambiar de pantalla.
+
+### Catálogo en castellano (migración 018)
+
+- Grupo muscular, músculo principal y equipamiento del dataset se tradujeron con una tabla fija (`EXERCISE_DETAIL_TRANSLATIONS`). La migración solo cambia los valores que siguen en inglés en los ejercicios del dataset, así no pisa ediciones del administrador. `data/exercises.json` tiene los mismos valores, así una instalación nueva ya sale traducida. Los nombres siguen en inglés.
+
 ## Historial de entrenamientos (etapa 6, US-016)
 
 - **Sin cambios de esquema.** Se lee `workouts`, `workout_exercises` y `workout_sets` tal como los dejó la etapa 5.
@@ -283,7 +295,7 @@ Están descriptas en sus secciones: historial (US-016), progreso (US-017), segui
 
 ### Puesta en marcha y pruebas
 
-1. **Base de datos:** levantar MySQL con Docker (`compose.yaml`). En `backend`, correr `npm run db:migrate`; aplica las migraciones pendientes, incluidas de la 011 a la 017 (las etapas 6 a 8 no agregan migraciones; la 016 y la 017 son el comentario por ejercicio y el descarte de US-015). Todas se pueden volver a correr si se interrumpen.
+1. **Base de datos:** levantar MySQL con Docker (`compose.yaml`). En `backend`, correr `npm run db:migrate`; aplica las migraciones pendientes, incluidas de la 011 a la 018 (las etapas 6 a 8 no agregan migraciones; la 016 y la 017 son el comentario por ejercicio y el descarte de US-015, y la 018 traduce el catálogo). Todas se pueden volver a correr si se interrumpen.
 2. **Backend:**
    - `npm test` compila y corre `test/*.test.cjs` contra la base de desarrollo, un archivo por vez (`--test-concurrency=1`); tarda unos 3 a 4 minutos. Los tests de seguimiento comparten `test/helpers/tracking-app.cjs`.
    - Las cuentas de prueba usan el dominio `@example.test` y se borran al terminar.
