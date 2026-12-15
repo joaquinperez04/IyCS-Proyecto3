@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { AssignedStudent } from '../trainers/assigned-students.ts';
 import type { TrainerRoute, NavigateTrainer } from '../trainers/trainer-navigation.ts';
 import { Icon } from '../ui/Icon.tsx';
@@ -7,11 +7,13 @@ import { TrainingProgramPanel } from './TrainingProgramPanel.tsx';
 import { ProgramHistoryPanel } from './ProgramHistoryPanel.tsx';
 import { getProgramHistory, getProgramHistoryDetail } from './training-programs.ts';
 
-export function StudentPlansPanel({ student, route, onNavigate, onBusyChange }: {
+export function StudentPlansPanel({ student, route, onNavigate, onBusyChange, headerAction }: {
   student: AssignedStudent;
   route: TrainerRoute;
   onNavigate: NavigateTrainer;
   onBusyChange: (busy: boolean) => void;
+  /** Acción adicional en la ficha del alumno (US-019: finalizar la vinculación). */
+  headerAction?: ReactNode;
 }) {
   const [plans, setPlans] = useState<TrainingPlan[] | null>(null);
   const [loading, setLoading] = useState(true),
@@ -218,7 +220,10 @@ export function StudentPlansPanel({ student, route, onNavigate, onBusyChange }: 
             {(form || deleting) && <p className="context">{studentName}</p>}
           </div>
           {overview &&
-            <button type="button" className="secondary" onClick={() => onNavigate({ screen: 'history', studentId: student.id })}>Historial</button>}
+            <div className="form-actions">
+              <button type="button" className="secondary" onClick={() => onNavigate({ screen: 'history', studentId: student.id })}>Historial</button>
+              {headerAction}
+            </div>}
         </header>
       </>}
     {loading && plans === null && <p role="status" className="notice muted">Consultando plan…</p>}

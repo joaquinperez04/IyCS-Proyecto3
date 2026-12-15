@@ -70,6 +70,7 @@ export class TypeOrmTrainerRequestRepository extends TrainerRequestRepository {
           findRequest: (id) => requests.findOneBy({ id, studentId }) as Promise<SavedTrainerRequest | null>,
           saveRequest: (request) => requests.save(request) as Promise<SavedTrainerRequest>,
           saveAssignment: async (assignment) => { await assignments.insert(assignment); },
+          removeAssignment: async () => { await assignments.delete({ studentId }); },
         });
       });
     } catch (error: unknown) {

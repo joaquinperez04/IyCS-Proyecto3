@@ -35,3 +35,15 @@ export function respondToTrainerRequest(
   if (request.status !== 'pending') throw new TrainerRequestConflictError('La solicitud ya no está pendiente.');
   return { ...request, status };
 }
+
+/**
+ * US-019: el alumno o su entrenador pueden finalizar la vinculación. Solo se elimina el vínculo;
+ * el plan, los programas y las rutinas del alumno se conservan.
+ */
+export function assertCanEndAssignment(assignment: TrainerAssignment | null, actor: { id: number; role: 'student' | 'trainer' }): TrainerAssignment {
+  if (!assignment) throw new TrainerRequestNotFoundError('No hay una vinculación vigente.');
+  const allowed = actor.role === 'student' ? assignment.studentId === actor.id : assignment.trainerId === actor.id;
+  // Un entrenador ajeno recibe la misma respuesta que si no existiera, para no revelar vínculos de otros.
+  if (!allowed) throw new TrainerRequestNotFoundError('No hay una vinculación vigente.');
+  return assignment;
+}

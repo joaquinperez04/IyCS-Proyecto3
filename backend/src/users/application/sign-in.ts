@@ -1,5 +1,5 @@
 import { UserRepository } from '../domain/user.repository.js';
-import type { UserRole } from '../domain/user.js';
+import { isDisabled, type UserRole } from '../domain/user.js';
 
 export interface SessionUser {
   id: number;
@@ -13,6 +13,11 @@ export class InvalidCredentialsError extends Error {
   constructor() { super('Correo o contraseña incorrectos'); }
 }
 
+/** Solo se informa después de verificar la contraseña, para no revelar el estado de cuentas ajenas. */
+export class AccountDisabledError extends Error {
+  constructor() { super('Tu cuenta fue dada de baja. Consultá con el administrador del gimnasio.'); }
+}
+
 /** Verifica credenciales sin conocer cookies, Express ni TypeORM. */
 export class SignIn {
   constructor(
@@ -24,6 +29,7 @@ export class SignIn {
     const user = await this.users.findByEmail(email.trim().toLowerCase());
     const matches = await this.verifyPassword(password, user?.passwordHash);
     if (!user?.id || !matches) throw new InvalidCredentialsError();
+    if (isDisabled(user)) throw new AccountDisabledError();
     return { id: user.id, firstName: user.firstName, lastName: user.lastName, email: user.email, role: user.role };
   }
 }

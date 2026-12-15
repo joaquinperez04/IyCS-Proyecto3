@@ -44,6 +44,8 @@ export async function getSession(signal: AbortSignal): Promise<SessionUser | nul
 export async function signIn(email: string, password: string, signal: AbortSignal): Promise<SessionUser> {
   const response = await requestSession('POST', signal, { email, password });
   if (response.status === 401) throw new Error('Correo o contraseña incorrectos');
+  // US-020: la cuenta existe y la contraseña es correcta, pero fue dada de baja.
+  if (response.status === 403) throw new Error('Tu cuenta fue dada de baja. Consultá con el administrador del gimnasio.');
   if (response.status === 429) throw new Error('Demasiados intentos. Esperá un minuto antes de volver a intentar.');
   if (response.status === 400) throw new Error('Revisá el correo y la contraseña ingresados.');
   if (response.status !== 200) throw new Error('No se pudo iniciar sesión. Intentá nuevamente.');

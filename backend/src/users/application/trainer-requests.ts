@@ -1,9 +1,10 @@
 import {
-  createTrainerRequest, respondToTrainerRequest, TrainerRequestConflictError, TrainerRequestNotFoundError,
+  assertCanEndAssignment, createTrainerRequest, respondToTrainerRequest, TrainerRequestConflictError, TrainerRequestNotFoundError,
   type TrainerRequestStatus,
 } from '../domain/trainer-request.js';
 import { TrainerRequestRepository } from '../domain/trainer-request.repository.js';
 import { UserRepository } from '../domain/user.repository.js';
+import { isDisabled } from '../domain/user.js';
 import type { TrainerSummary } from './list-trainers.js';
 
 export type StudentTrainerState =
@@ -56,9 +57,18 @@ export class TrainerRequests {
     });
   }
 
+  /** US-019: finaliza la vinculación del alumno; el entrenador pierde el acceso a sus datos. */
+  async endAssignment(studentId: number, actor: { id: number; role: 'student' | 'trainer' }): Promise<void> {
+    await this.requests.withStudent(studentId, async (transaction) => {
+      assertCanEndAssignment(await transaction.findAssignment(), actor);
+      await transaction.removeAssignment();
+    });
+  }
+
   private async trainerSummary(id: number): Promise<TrainerSummary> {
     const trainer = await this.users.findById(id);
-    if (!trainer?.id || trainer.role !== 'trainer') throw new TrainerRequestNotFoundError('El entrenador no existe.');
+    // Un entrenador dado de baja deja de estar disponible para nuevas solicitudes.
+    if (!trainer?.id || trainer.role !== 'trainer' || isDisabled(trainer)) throw new TrainerRequestNotFoundError('El entrenador no existe.');
     return { id: trainer.id, firstName: trainer.firstName, lastName: trainer.lastName, availability: trainer.availability ?? null };
   }
 }

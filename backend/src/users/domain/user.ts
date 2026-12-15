@@ -11,6 +11,13 @@ export interface User extends UserDetails {
   passwordHash: string;
   role: UserRole;
   availability?: string | null;
+  /** Momento de la baja dispuesta por el administrador; null mientras la cuenta está habilitada. */
+  disabledAt?: Date | null;
+}
+
+/** Una cuenta dada de baja conserva sus datos, pero ya no puede usar el sistema. */
+export function isDisabled(user: Pick<User, 'disabledAt'>): boolean {
+  return user.disabledAt !== undefined && user.disabledAt !== null;
 }
 
 export class InvalidUserDataError extends Error {

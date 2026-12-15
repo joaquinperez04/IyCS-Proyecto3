@@ -1,10 +1,11 @@
 import {
-  BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject,
+  BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Inject,
   InternalServerErrorException, Post, Req, Res, UnauthorizedException, UseGuards,
 } from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
-import { InvalidCredentialsError, SignIn } from '../application/sign-in.js';
+import { AccountDisabledError, InvalidCredentialsError, SignIn } from '../application/sign-in.js';
+import { isDisabled } from '../domain/user.js';
 import { UserRepository } from '../domain/user.repository.js';
 import { sessionCookieName, sessionCookiePath } from './session.middleware.js';
 
@@ -35,6 +36,7 @@ export class SessionController {
       return user;
     } catch (error: unknown) {
       if (error instanceof InvalidCredentialsError) throw new UnauthorizedException(error.message);
+      if (error instanceof AccountDisabledError) throw new ForbiddenException(error.message);
       throw new InternalServerErrorException('No se pudo iniciar sesión. Intentá nuevamente.');
     }
   }
@@ -44,7 +46,8 @@ export class SessionController {
     const id = request.session.userId;
     if (!Number.isSafeInteger(id) || !id) throw new UnauthorizedException('No hay una sesión activa.');
     const user = await this.users.findById(id);
-    if (!user?.id) {
+    // Una cuenta dada de baja pierde la sesión que tuviera abierta.
+    if (!user?.id || isDisabled(user)) {
       await new Promise<void>((resolve, reject) => request.session.destroy((error) => error ? reject(error) : resolve()));
       throw new UnauthorizedException('No hay una sesión activa.');
     }

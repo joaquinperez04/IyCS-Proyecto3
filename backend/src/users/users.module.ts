@@ -17,11 +17,14 @@ import { TrainerRequests } from './application/trainer-requests.js';
 import { TrainerRequestRepository } from './domain/trainer-request.repository.js';
 import { TypeOrmTrainerRequestRepository } from './infrastructure/typeorm-trainer-request.repository.js';
 import { TrainerRequestsController } from './presentation/trainer-requests.controller.js';
+import { TrainerAssignmentsController } from './presentation/trainer-assignments.controller.js';
+import { TrainerAccountsController } from './presentation/trainer-accounts.controller.js';
+import { TrainerAccounts } from './application/trainer-accounts.js';
 
 @Module({
   // shortcut: el límite de intentos es por proceso; compartirlo al desplegar varias instancias.
   imports: [ConfigModule, ThrottlerModule.forRoot([{ ttl: 60_000, limit: 5 }])],
-  controllers: [UsersController, SessionController, TrainerRequestsController],
+  controllers: [UsersController, SessionController, TrainerRequestsController, TrainerAssignmentsController, TrainerAccountsController],
   exports: [RoleGuard, UserRepository, TrainerRequestRepository],
   providers: [
     ThrottlerGuard,
@@ -57,6 +60,11 @@ import { TrainerRequestsController } from './presentation/trainer-requests.contr
       useFactory: (requests: TrainerRequestRepository) => new ListAssignedStudents(requests),
     },
     {
+      provide: TrainerAccounts,
+      inject: [UserRepository],
+      useFactory: (users: UserRepository) => new TrainerAccounts(users),
+    },
+    {
       provide: SignIn,
       inject: [UserRepository],
       useFactory: (users: UserRepository) => new SignIn(users, verifyPassword),
@@ -70,6 +78,8 @@ export class UsersModule implements NestModule {
     consumer.apply(createSessionMiddleware(this.config, this.dataSource)).forRoutes(
       SessionController,
       TrainerRequestsController,
+      TrainerAssignmentsController,
+      TrainerAccountsController,
       { path: 'users/trainers', method: RequestMethod.POST },
       { path: 'users/trainers', method: RequestMethod.GET },
       { path: 'users/students', method: RequestMethod.GET },

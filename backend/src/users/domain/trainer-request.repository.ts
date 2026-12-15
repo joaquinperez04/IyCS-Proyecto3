@@ -18,6 +18,7 @@ export interface TrainerRequestTransaction {
   findRequest(id: number): Promise<SavedTrainerRequest | null>;
   saveRequest(request: TrainerRequest): Promise<SavedTrainerRequest>;
   saveAssignment(assignment: TrainerAssignment): Promise<void>;
+  removeAssignment(): Promise<void>;
 }
 
 export abstract class TrainerRequestRepository {

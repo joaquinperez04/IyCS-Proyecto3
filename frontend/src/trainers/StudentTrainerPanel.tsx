@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { TrainerList } from './TrainerList.tsx';
 import { getStudentTrainerState, respondTrainerRequest, type StudentTrainerState } from './trainer-requests.ts';
+import { endOwnTrainerAssignment } from './trainer-assignment.ts';
 
 export function StudentTrainerPanel({ showList, onShowListChange, onCanChooseChange }: {
   showList: boolean;
@@ -14,6 +15,7 @@ export function StudentTrainerPanel({ showList, onShowListChange, onCanChooseCha
   const [actionMessage, setActionMessage] = useState('');
   const [actionFailed, setActionFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [confirmEnd, setConfirmEnd] = useState(false);
   const operation = useRef<AbortController | null>(null);
   const hasInteracted = useRef(false);
   useEffect(() => () => operation.current?.abort(), []);
@@ -113,6 +115,42 @@ export function StudentTrainerPanel({ showList, onShowListChange, onCanChooseCha
     }
   }
 
+  /** US-019: el alumno finaliza la vinculación; conserva su plan y sus programas. */
+  async function endAssignment() {
+    if (operation.current) {
+      return;
+    }
+
+    hasInteracted.current = true;
+    const controller = new AbortController();
+    operation.current = controller;
+    setBusy(true);
+    setActionMessage('');
+    setActionFailed(false);
+
+    try {
+      await endOwnTrainerAssignment(controller.signal);
+
+      if (!controller.signal.aborted) {
+        setConnection(null);
+        setConfirmEnd(false);
+        setActionMessage('Finalizaste la vinculación. Tu plan y tus programas se conservan.');
+      }
+    } catch (error: unknown) {
+      if (!controller.signal.aborted) {
+        setActionFailed(true);
+        setActionMessage(error instanceof Error ? error.message : 'No se pudo finalizar la vinculación.');
+      }
+    } finally {
+      operation.current = null;
+
+      if (!controller.signal.aborted) {
+        setBusy(false);
+        setAttempt((value) => value + 1);
+      }
+    }
+  }
+
   if (loadError) {
     return (
       <div className="surface-card p-6 sm:p-8">
@@ -173,6 +211,39 @@ export function StudentTrainerPanel({ showList, onShowListChange, onCanChooseCha
             </h3>
             <p className="mt-5 text-lg">{connection.trainer.firstName} {connection.trainer.lastName}</p>
             {connection.trainer.availability && <p className="mt-2 whitespace-pre-wrap text-sm text-muted">Horario: {connection.trainer.availability}</p>}
+            {connection.status === 'assigned' &&
+              (
+                <div className="mt-6">
+                  {confirmEnd
+                    ? (
+                      <div role="group" aria-label="Confirmar finalización">
+                        <p className="text-sm">¿Finalizar la vinculación con {connection.trainer.firstName}? Tu entrenador ya no podrá ver tu información. Tu plan y tus programas se conservan.</p>
+                        <div className="mt-4 flex flex-wrap gap-3">
+                          <button
+                            type="button"
+                            onClick={endAssignment}
+                            disabled={busy || loading}
+                            className="min-h-11 cursor-pointer rounded-field bg-panel px-4 py-3 text-sm font-semibold text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-60"
+                          >{busy ? 'Finalizando…' : 'Sí, finalizar'}</button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmEnd(false)}
+                            disabled={busy}
+                            className="min-h-11 cursor-pointer rounded-field bg-panel px-4 py-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-60"
+                          >No</button>
+                        </div>
+                      </div>
+                    )
+                    : (
+                      <button
+                        type="button"
+                        onClick={() => { setActionMessage(''); setConfirmEnd(true); }}
+                        disabled={busy || loading}
+                        className="min-h-11 w-full cursor-pointer rounded-field bg-panel p-3 text-sm text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-60 sm:w-auto"
+                      >Finalizar vinculación</button>
+                    )}
+                </div>
+              )}
             {connection.status === 'pending' &&
               (
                 <div className="mt-6">

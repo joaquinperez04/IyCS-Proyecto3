@@ -11,6 +11,7 @@ import { isTrainerForm, parseTrainerRoute, trainerHref, type NavigateTrainer } f
 import { Icon } from '../ui/Icon.tsx';
 import { AppearanceSettings } from '../ui/AppearanceSettings.tsx';
 import { ExerciseCatalogPanel } from '../catalog/ExerciseCatalogPanel.tsx';
+import { TrainerAccountsPanel } from '../trainers/TrainerAccountsPanel.tsx';
 import type { Theme } from '../ui/theme.ts';
 
 export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onThemeChange, onSignedOut }: {
@@ -37,7 +38,7 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
     [message, setMessage] = useState('');
   const [accountOpen, setAccountOpen] = useState(false);
   const account = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState<'home' | 'create-trainer' | 'catalog'>('home');
+  const [view, setView] = useState<'home' | 'create-trainer' | 'catalog' | 'trainers'>('home');
   const [canChooseTrainer, setCanChooseTrainer] = useState(false);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -197,6 +198,13 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
       setView('create-trainer');
     }
   };
+  const goTrainers = () => {
+    if (settings) {
+      navigate({ screen: 'home' });
+    }
+
+    setView('trainers');
+  };
   const goCatalog = () => {
     if (settings) {
       navigate({ screen: 'home' });
@@ -226,11 +234,22 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
         type="button"
         className="nav-item"
         disabled={busy}
-        aria-current={(student ? studentRoute.screen === 'trainers' : !home && !settings && view !== 'catalog') ? 'page' : undefined}
+        aria-current={(student ? studentRoute.screen === 'trainers' : !home && !settings && view !== 'catalog' && view !== 'trainers') ? 'page' : undefined}
         onClick={goDestination}
       >
         <Icon name="users" />
         {destinationLabel}
+      </button>}
+    {user.role === 'admin' &&
+      <button
+        type="button"
+        className="nav-item"
+        disabled={busy}
+        aria-current={!settings && view === 'trainers' ? 'page' : undefined}
+        onClick={goTrainers}
+      >
+        <Icon name="users" />
+        Entrenadores
       </button>}
     {user.role === 'admin' &&
       <button
@@ -335,6 +354,8 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
             ? <RegistrationForm accountType="trainer" />
             : view === 'catalog'
               ? <ExerciseCatalogPanel onBusyChange={onBusyChange} />
+              : view === 'trainers'
+              ? <TrainerAccountsPanel onBusyChange={onBusyChange} onCreate={goDestination} />
               : <>
                 <header className="page-head"><h1 id="page-title" tabIndex={-1}>Hola, {user.firstName}</h1></header>
                 <div className="home-links">
@@ -342,6 +363,13 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
                     <span className="row-copy">
                       <span className="row-title">Crear entrenador</span>
                       <span className="row-meta">Alta de cuentas de entrenadores</span>
+                    </span>
+                    <Icon name="chevron" />
+                  </button>
+                  <button className="routine-row" onClick={goTrainers}>
+                    <span className="row-copy">
+                      <span className="row-title">Entrenadores</span>
+                      <span className="row-meta">Listado y baja de entrenadores</span>
                     </span>
                     <Icon name="chevron" />
                   </button>

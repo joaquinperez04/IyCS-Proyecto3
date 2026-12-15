@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { getAssignedStudents, type AssignedStudent } from './assigned-students.ts';
 import { TrainerRequestsPanel } from './TrainerRequestsPanel.tsx';
 import { StudentPlansPanel } from '../plans/StudentPlansPanel.tsx';
+import { EndStudentAssignment } from './EndStudentAssignment.tsx';
 import type { TrainerRoute, NavigateTrainer } from './trainer-navigation.ts';
 import { Icon } from '../ui/Icon.tsx';
 
@@ -15,6 +16,7 @@ export function TrainerStudentsPanel({ route, onNavigate, onBusyChange }: {
     [error, setError] = useState(''),
     [attempt, setAttempt] = useState(0);
   const [requestCount, setRequestCount] = useState<number | null>(null);
+  const [notice, setNotice] = useState('');
   const accepted = useCallback(() => setAttempt(value => value + 1), []);
   useEffect(() => {
     const controller = new AbortController();
@@ -60,6 +62,15 @@ export function TrainerStudentsPanel({ route, onNavigate, onBusyChange }: {
         route={route}
         onNavigate={onNavigate}
         onBusyChange={onBusyChange}
+        headerAction={<EndStudentAssignment
+          student={selected}
+          onBusyChange={onBusyChange}
+          onEnded={message => {
+            setNotice(message);
+            onNavigate({ screen: 'students' });
+            accepted();
+          }}
+        />}
       />;
     }
 
@@ -91,6 +102,7 @@ export function TrainerStudentsPanel({ route, onNavigate, onBusyChange }: {
       <TrainerRequestsPanel onAccepted={accepted} onCountChange={setRequestCount} onBusyChange={onBusyChange} />
     </div>
     <section hidden={route.screen !== 'students'} aria-label="Alumnos vinculados" aria-busy={loading}>
+      {notice && <p role="status" className="notice text-brand">{notice}</p>}
       {loading && <p className="notice muted" role="status">Consultando alumnos…</p>}
       {error &&
         <div className="notice">

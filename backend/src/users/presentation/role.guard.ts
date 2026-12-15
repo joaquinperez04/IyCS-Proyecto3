@@ -4,7 +4,7 @@ import {
 import type { Request } from 'express';
 import { Reflector } from '@nestjs/core';
 import { UserRepository } from '../domain/user.repository.js';
-import type { UserRole } from '../domain/user.js';
+import { isDisabled, type UserRole } from '../domain/user.js';
 
 export const RequireRole = Reflector.createDecorator<UserRole | UserRole[]>();
 
@@ -21,7 +21,7 @@ export class RoleGuard implements CanActivate {
     const id = request.session?.userId;
     if (!Number.isSafeInteger(id) || !id) throw new UnauthorizedException('Iniciá sesión para continuar.');
     const user = await this.users.findById(id);
-    if (!user) throw new UnauthorizedException('Iniciá sesión para continuar.');
+    if (!user || isDisabled(user)) throw new UnauthorizedException('Iniciá sesión para continuar.');
     const requiredRole = this.reflector.get(RequireRole, context.getHandler());
     const allowedRoles = Array.isArray(requiredRole) ? requiredRole : [requiredRole];
     if (!requiredRole || !allowedRoles.includes(user.role)) throw new ForbiddenException('No tenés permiso para realizar esta operación.');
