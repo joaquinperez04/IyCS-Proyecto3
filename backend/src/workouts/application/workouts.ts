@@ -5,7 +5,14 @@ import {
   WorkoutRoutineNotFoundError, WorkoutSetNotFoundError, type Workout, type WorkoutSetInput, type WorkoutSummary,
 } from '../domain/workout.js';
 import { WorkoutRepository, type WorkoutsToday, type WorkoutTransaction } from '../domain/workout.repository.js';
-import { buildProgress, type ExerciseProgress } from '../domain/workout-progress.js';
+import { buildProgress, personalRecordCounts, type ExerciseProgress } from '../domain/workout-progress.js';
+
+/** US-016: historial con la cantidad de PR de cada entrenamiento; lo usan el alumno y su entrenador. */
+export async function historyWithRecords(workouts: WorkoutRepository, studentId: number): Promise<WorkoutSummary[]> {
+  const [list, sets] = await Promise.all([workouts.history(studentId), workouts.progressSets(studentId)]);
+  const records = personalRecordCounts(sets);
+  return list.map((workout) => ({ ...workout, personalRecords: records.get(workout.id) ?? 0 }));
+}
 
 /** Horas sin registrar series tras las que un entrenamiento abierto se cierra solo. */
 export const IDLE_HOURS = 3;
@@ -27,7 +34,7 @@ export class Workouts {
    * finalizados o eliminados: cada entrenamiento conserva su copia de la rutina.
    */
   history(studentId: number): Promise<WorkoutSummary[]> {
-    return this.workouts.history(studentId);
+    return historyWithRecords(this.workouts, studentId);
   }
 
   /** US-017: evolución por ejercicio a partir de las series realizadas en entrenamientos cerrados. */

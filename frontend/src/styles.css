@@ -287,7 +287,9 @@
   .set-span { grid-column:span 3; }
   .set-row:not(.set-row-head) .set-span { font-variant-numeric:tabular-nums; }
   .set-row[data-status="not_done"] .set-span { color:var(--color-muted); }
-  .set-number { color:var(--color-muted); font-size:14px; font-weight:650; text-align:center; font-variant-numeric:tabular-nums; }
+  .set-number { display:grid; justify-items:center; color:var(--color-muted); font-size:14px; font-weight:650; text-align:center; font-variant-numeric:tabular-nums; }
+  /* Récord personal: insignia chica en el color de marca. */
+  .pr-badge { display:inline-block; padding:0 5px; border-radius:999px; background:var(--color-brand); color:var(--color-page); font-size:10px; font-weight:700; line-height:16px; letter-spacing:.02em; white-space:nowrap; }
   .stepper { display:grid; grid-template-columns:34px minmax(0,1fr) 34px; align-items:center; min-height:44px; border:1px solid var(--color-edge); border-radius:var(--radius-field); background:var(--color-field); }
   .stepper[data-invalid] { border-color:var(--color-danger); background:var(--color-field-error); }
   .stepper button { min-height:42px; background:transparent; color:var(--color-body); font-size:20px; line-height:1; }

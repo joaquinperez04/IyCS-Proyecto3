@@ -87,7 +87,7 @@ export function ProgressPanel({ title, context, exerciseId, load, onOpen, onBack
           {selected.measurementType === 'duration'
             ? <div><dt>Mejor tiempo</dt><dd>{selected.bestDurationSeconds === null ? '—' : formatDuration(selected.bestDurationSeconds)}</dd></div>
             : <>
-              <div><dt>Peso máximo</dt><dd>{formatKg(selected.bestWeightKg)}</dd></div>
+              <div><dt>PR · peso máximo</dt><dd>{formatKg(selected.bestWeightKg)}</dd></div>
               <div><dt>1RM estimado</dt><dd>{formatKg(selected.bestEstimatedOneRepMaxKg)}</dd></div>
               <div><dt>Mayor volumen</dt><dd>{formatKg(selected.bestVolumeKg)}</dd></div>
             </>}

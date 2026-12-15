@@ -5,7 +5,7 @@ import { parseStudentRoute, studentHref } from '../src/plans/student-navigation.
 
 const summary = {
   id: 30, programId: 4, routineId: 5, routineName: 'Día A', routinePosition: 1, status: 'completed', workoutDate: '2026-12-14',
-  startedAt: '2026-12-14T15:00:00.000Z', endedAt: '2026-12-14T16:00:00.000Z', durationSeconds: 3600, doneSets: 3, prescribedSets: 4, extraSets: 1,
+  startedAt: '2026-12-14T15:00:00.000Z', endedAt: '2026-12-14T16:00:00.000Z', durationSeconds: 3600, doneSets: 3, prescribedSets: 4, extraSets: 1, personalRecords: 2,
 };
 
 test('US-016: consulta el historial propio sin enviar identidades', async t => {

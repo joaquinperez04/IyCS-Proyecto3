@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '../ui/Icon.tsx';
 import { Dialog } from '../ui/Dialog.tsx';
 import { formatRestTime, routineExerciseSummary } from '../plans/routine-exercises.ts';
+import { formatKg } from './progress.ts';
 import {
-  addExtraSet, completeWorkout, discardWorkout, formatElapsed, formatWorkoutDate, getWorkout, MAX_COMMENT_LENGTH, parseSetResult, recordWorkoutSet, removeExtraSet,
+  addExtraSet, completeWorkout, discardWorkout, formatElapsed, formatWorkoutDate, getWorkout, isPersonalRecord, MAX_COMMENT_LENGTH, parseSetResult, recordWorkoutSet, removeExtraSet,
   saveExerciseComment, saveWorkoutComment, setResultDraft, setResultSummary, stepSetValue, WorkoutError, workoutProgress, workoutReport, workoutStatusLabel,
   type SetResultErrors, type Workout, type WorkoutExercise, type WorkoutReport, type WorkoutSet, type WorkoutSetStatus,
 } from './workouts.ts';
@@ -410,6 +411,7 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi 
               Plan {routineExerciseSummary(exercise)}
               {exercise.recommendedRir === null ? '' : ' · RIR ' + exercise.recommendedRir}
               {exercise.restSeconds === null ? '' : ' · Descanso ' + formatRestTime(exercise.restSeconds)}
+              {exercise.previousBestWeightKg === null ? '' : ' · PR ' + formatKg(exercise.previousBestWeightKg)}
             </p>
             {notes[exercise.id] !== undefined && inProgress
               ? <div className="exercise-note">
@@ -444,7 +446,7 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi 
 
                 if (!inProgress) {
                   return <div key={set.id} className="set-row" data-status={set.status}>
-                    <span className="set-number">{set.setNumber}</span>
+                    <SetNumber number={set.setNumber} record={set.status === 'done' && isPersonalRecord(exercise, set.weightKg)} />
                     <span className="set-span">{setResultSummary(exercise, set)}</span>
                   </div>;
                 }
@@ -461,6 +463,7 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi 
                   draft={set.status === 'done' ? setResultDraft(exercise, set) : draft}
                   errors={errors[key] ?? {}}
                   done={done}
+                  record={set.status === 'done' && isPersonalRecord(exercise, set.weightKg)}
                   busy={busy}
                   checkLabel={done ? (set.extra ? 'Quitar la ' + label : 'Desmarcar la ' + label) : 'Marcar hecha la ' + label}
                   onChange={(field, value) => changeDraft(key, field, value, draft)}
@@ -478,6 +481,7 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi 
                   draft={draft}
                   errors={errors[extraKey] ?? {}}
                   done={false}
+                  record={false}
                   busy={busy}
                   checkLabel="Marcar hecha la serie adicional"
                   onChange={(field, value) => changeDraft(extraKey, field, value, draft)}
@@ -584,10 +588,12 @@ function ReportBody({ report, onClose }: { report: WorkoutReport; onClose: () =>
       <div><dt>Duración</dt><dd>{report.minutes < 1 ? '< 1' : report.minutes} min</dd></div>
       <div><dt>Volumen</dt><dd>{number.format(report.volumeKg)} kg</dd></div>
       <div><dt>Series</dt><dd>{report.doneSets} / {report.totalSets}</dd></div>
+      <div><dt>PR</dt><dd>{report.exercises.filter(exercise => exercise.record !== null).length}</dd></div>
     </dl>
     <ul className="report-exercises" aria-label="Resultado por ejercicio">
       {report.exercises.map(exercise => <li key={exercise.id}>
         <span className="report-exercise-name">{exercise.name}</span>
+        {exercise.record !== null && <span className="pr-badge">Nuevo PR · {formatKg(exercise.record)}</span>}
         {exercise.sets.length
           ? <span className="report-sets">{exercise.sets.map((set, index) => <span key={index}>{set}</span>)}</span>
           : <span className="muted small">Sin series realizadas</span>}
@@ -600,7 +606,12 @@ function ReportBody({ report, onClose }: { report: WorkoutReport; onClose: () =>
 }
 
 /** Una serie en curso: peso y cantidad con botones − y +, y la casilla que la marca como hecha. Hecha, queda fija. */
-function SetRow({ id, number, label, exercise, draft, errors, done, busy, checkLabel, onChange, onToggle }: {
+/** Número de serie; si la serie superó el PR lo indica debajo. */
+function SetNumber({ number, record }: { number: number; record: boolean }) {
+  return <span className="set-number">{number}{record && <span className="pr-badge" title="Récord personal: superó el mayor peso anterior">PR</span>}</span>;
+}
+
+function SetRow({ id, number, label, exercise, draft, errors, done, record, busy, checkLabel, onChange, onToggle }: {
   id: string;
   number: number;
   label: string;
@@ -608,6 +619,7 @@ function SetRow({ id, number, label, exercise, draft, errors, done, busy, checkL
   draft: Draft;
   errors: SetResultErrors;
   done: boolean;
+  record: boolean;
   busy: boolean;
   checkLabel: string;
   onChange: (field: keyof Draft, value: string) => void;
@@ -620,7 +632,7 @@ function SetRow({ id, number, label, exercise, draft, errors, done, busy, checkL
   const step = (field: keyof Draft, direction: 1 | -1) => onChange(field, stepSetValue(exercise.measurementType, field, draft[field], direction));
 
   return <div className="set-row" data-status={done ? 'done' : 'pending'}>
-    <span className="set-number">{number}</span>
+    <SetNumber number={number} record={record} />
     <Stepper
       id={id + '-weight'}
       label={'Peso en kg, ' + label}

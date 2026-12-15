@@ -27,6 +27,8 @@ export interface WorkoutExercise {
   equipment: string;
   /** Cómo se hace, según el catálogo. */
   instructions: string;
+  /** PR antes de este entrenamiento: mayor peso en los finalizados anteriores; null si no hay. */
+  previousBestWeightKg: number | null;
   measurementType: MeasurementType;
   setCount: number;
   recommendedRepetitions: number | null;
@@ -74,6 +76,8 @@ export interface WorkoutSummary {
   prescribedSets: number;
   /** Series adicionales realizadas además de las prescritas. */
   extraSets: number;
+  /** Ejercicios en los que se superó el PR. */
+  personalRecords: number;
 }
 
 /** Ejercicio de la rutina de origen, con lo necesario para copiar su prescripción. */

@@ -107,9 +107,14 @@ export class TypeOrmWorkoutRepository extends WorkoutRepository {
       SELECT e.id, e.position, e.exercise_id AS exerciseId, e.exercise_name AS exerciseName, x.target, x.equipment, x.instructions,
              e.measurement_type AS measurementType, e.set_count AS setCount,
              e.recommended_repetitions AS recommendedRepetitions, e.recommended_duration_seconds AS recommendedDurationSeconds,
-             e.recommended_weight_kg AS recommendedWeightKg, e.rest_seconds AS restSeconds, e.recommended_rir AS recommendedRir, e.comment
+             e.recommended_weight_kg AS recommendedWeightKg, e.rest_seconds AS restSeconds, e.recommended_rir AS recommendedRir, e.comment,
+             -- PR antes de este entrenamiento: mismo orden cronológico que el progreso (inicio y, a igualdad, id).
+             (SELECT MAX(s2.weight_kg) FROM workout_exercises e2
+                JOIN workouts w2 ON w2.id = e2.workout_id JOIN workout_sets s2 ON s2.workout_exercise_id = e2.id
+              WHERE e2.exercise_id = e.exercise_id AND w2.student_id = ? AND w2.status = 'completed' AND s2.status = 'done' AND s2.weight_kg > 0
+                AND (w2.started_at < ? OR (w2.started_at = ? AND w2.id < ?))) AS previousBestWeightKg
       FROM workout_exercises e JOIN exercises x ON x.id = e.exercise_id WHERE e.workout_id = ? ORDER BY e.position
-    `, [workoutId]);
+    `, [studentId, row.startedAt, row.startedAt, workoutId, workoutId]);
     const sets: Row[] = await this.db.query(`
       SELECT s.id, s.workout_exercise_id AS workoutExerciseId, s.set_number AS setNumber, s.status, s.repetitions,
              s.duration_seconds AS durationSeconds, s.weight_kg AS weightKg
@@ -127,6 +132,7 @@ export class TypeOrmWorkoutRepository extends WorkoutRepository {
         id: exercise.id as number, position: exercise.position as number, exerciseId: exercise.exerciseId as number,
         exerciseName: exercise.exerciseName as string, target: (exercise.target as string | null) ?? '', equipment: (exercise.equipment as string | null) ?? '',
         instructions: (exercise.instructions as string | null) ?? '',
+        previousBestWeightKg: decimal(exercise.previousBestWeightKg as string | null),
         measurementType: exercise.measurementType as MeasurementType,
         setCount: exercise.setCount as number, recommendedRepetitions: exercise.recommendedRepetitions as number | null,
         recommendedDurationSeconds: exercise.recommendedDurationSeconds as number | null,
@@ -149,7 +155,7 @@ export class TypeOrmWorkoutRepository extends WorkoutRepository {
     return { inProgress: current ? await this.find(studentId, current.id) : null, completedRoutineIds: completed.map((row) => row.routineId) };
   }
 
-  async history(studentId: number): Promise<WorkoutSummary[]> {
+  async history(studentId: number): Promise<Omit<WorkoutSummary, 'personalRecords'>[]> {
     // Las series se cuentan en una subconsulta agrupada para no multiplicar filas por ejercicio.
     const rows: Row[] = await this.db.query(`
       SELECT w.id, w.program_id AS programId, w.routine_id AS routineId, w.routine_name AS routineName,

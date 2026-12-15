@@ -16,10 +16,10 @@ function tracking(StudentTracking, { trainerId = 9, workout = { id: 5, status: '
 test('US-008: el entrenador vinculado consulta entrenamientos, detalle cerrado y progreso del alumno', async () => {
   const { StudentTracking } = await import('../dist/workouts/application/student-tracking.js');
   const { service, calls } = tracking(StudentTracking);
-  assert.deepEqual(await service.history(9, 4), [{ id: 5 }]);
+  assert.deepEqual(await service.history(9, 4), [{ id: 5, personalRecords: 0 }]);
   assert.deepEqual(await service.get(9, 4, 5), { id: 5, status: 'completed' });
   assert.deepEqual(await service.progress(9, 4), []);
-  assert.deepEqual(calls, [['history', 4], ['find', 4, 5], ['progressSets', 4]]);
+  assert.deepEqual(calls, [['history', 4], ['progressSets', 4], ['find', 4, 5], ['progressSets', 4]]);
 });
 
 test('US-008: sin vínculo no hay acceso, y el entrenamiento en curso no se muestra', async () => {

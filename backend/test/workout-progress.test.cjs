@@ -90,3 +90,19 @@ test('US-017: HTTP y MySQL calculan el progreso con las series realizadas de ent
   assert.equal((await call('me/workouts/progress')).status, 401);
   assert.equal((await call('me/workouts/progress', trainer.cookie)).status, 403);
 });
+
+test('PR: superar el mayor peso anterior del ejercicio; la primera vez y las repeticiones no cuentan', async () => {
+  const { personalRecordCounts } = await import('../dist/workouts/domain/workout-progress.js');
+  const set = (workoutId, day, exerciseId, weightKg, repetitions = 5) => ({ workoutId, workoutDate: `2026-12-0${day}`, startedAt: `2026-12-0${day}T15:00:00.000Z`,
+    exerciseId, exerciseName: 'E' + exerciseId, measurementType: 'repetitions', repetitions, durationSeconds: null, weightKg });
+  const counts = personalRecordCounts([
+    // Desordenadas a propósito: se ordenan por inicio.
+    set(3, 3, 1, 62.5), set(3, 3, 2, 40), set(3, 3, 1, 50, 12),
+    set(1, 1, 1, 60), set(1, 1, 2, 40), set(1, 1, 3, null),
+    set(2, 2, 1, 60, 10), set(2, 2, 2, 42.5), set(2, 2, 3, 10),
+    set(4, 4, 1, 62.5), set(4, 4, 3, 12.5), set(4, 4, 2, 45),
+  ]);
+  // 1: primera vez de todo. 2: igualar no es PR (60), subir sí (42,5); el 3 es su primera vez con peso. 3: 62,5 supera 60.
+  // 4: igualar 62,5 no; 12,5 supera 10 y 45 supera 42,5.
+  assert.deepEqual(Object.fromEntries(counts), { 2: 1, 3: 1, 4: 2 });
+});

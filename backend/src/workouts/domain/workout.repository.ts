@@ -56,7 +56,7 @@ export abstract class WorkoutRepository {
   abstract find(studentId: number, workoutId: number): Promise<Workout | null>;
   abstract today(studentId: number, date: string): Promise<WorkoutsToday>;
   /** US-016: entrenamientos cerrados del alumno, del más reciente al más antiguo. */
-  abstract history(studentId: number): Promise<WorkoutSummary[]>;
+  abstract history(studentId: number): Promise<Omit<WorkoutSummary, 'personalRecords'>[]>;
   /** US-017: series realizadas de los entrenamientos cerrados del alumno. */
   abstract progressSets(studentId: number): Promise<ProgressSet[]>;
   /** US-021: series prescritas de los entrenamientos cerrados de los alumnos entre dos fechas inclusive. */

@@ -26,6 +26,8 @@ export interface WorkoutExercise {
   equipment: string;
   /** Cómo se hace, según el catálogo. */
   instructions: string;
+  /** PR antes de este entrenamiento: mayor peso en los finalizados anteriores; null si no hay. */
+  previousBestWeightKg: number | null;
   measurementType: MeasurementType;
   setCount: number;
   recommendedRepetitions: number | null;
@@ -69,6 +71,8 @@ export interface WorkoutSummary {
   doneSets: number;
   prescribedSets: number;
   extraSets: number;
+  /** Ejercicios en los que se superó el PR. */
+  personalRecords: number;
 }
 
 export interface WorkoutsToday {
@@ -146,7 +150,7 @@ function isComment(value: unknown): boolean {
 
 function isWorkoutExercise(value: unknown, position: number): value is WorkoutExercise {
   if (!isRecordWithKeys(value, [
-    'id', 'position', 'exerciseId', 'exerciseName', 'target', 'equipment', 'instructions', 'measurementType', 'setCount', 'recommendedRepetitions',
+    'id', 'position', 'exerciseId', 'exerciseName', 'target', 'equipment', 'instructions', 'previousBestWeightKg', 'measurementType', 'setCount', 'recommendedRepetitions',
     'recommendedDurationSeconds', 'recommendedWeightKg', 'restSeconds', 'recommendedRir', 'comment', 'sets',
   ])) {
     return false;
@@ -159,7 +163,7 @@ function isWorkoutExercise(value: unknown, position: number): value is WorkoutEx
     (measurementType !== 'repetitions' && measurementType !== 'duration') || !isCount(value.setCount) ||
     !isOptional(value.recommendedRepetitions, isCount) || !isOptional(value.recommendedDurationSeconds, isCount) ||
     !isOptional(value.recommendedWeightKg, isWeight) || !isOptional(value.restSeconds, isSmall) || !isOptional(value.recommendedRir, isSmall) ||
-    !isComment(value.comment) || !Array.isArray(value.sets)) {
+    !isOptional(value.previousBestWeightKg, isWeight) || !isComment(value.comment) || !Array.isArray(value.sets)) {
     return false;
   }
 
@@ -199,12 +203,12 @@ const isTotal = (value: unknown): value is number => typeof value === 'number' &
 export function isWorkoutSummary(value: unknown): value is WorkoutSummary {
   return isRecordWithKeys(value, [
     'id', 'programId', 'routineId', 'routineName', 'routinePosition', 'status', 'workoutDate', 'startedAt', 'endedAt',
-    'durationSeconds', 'doneSets', 'prescribedSets', 'extraSets',
+    'durationSeconds', 'doneSets', 'prescribedSets', 'extraSets', 'personalRecords',
   ]) &&
     isId(value.id) && isId(value.programId) && isId(value.routineId) && typeof value.routineName === 'string' &&
     isCount(value.routinePosition) && value.status === 'completed' &&
     isDate(value.workoutDate) && isInstant(value.startedAt) && isInstant(value.endedAt) && isTotal(value.durationSeconds) &&
-    isTotal(value.doneSets) && isTotal(value.prescribedSets) && isTotal(value.extraSets) && value.doneSets <= value.prescribedSets;
+    isTotal(value.doneSets) && isTotal(value.prescribedSets) && isTotal(value.extraSets) && isTotal(value.personalRecords) && value.doneSets <= value.prescribedSets;
 }
 
 function isWorkoutsToday(value: unknown): value is WorkoutsToday {
@@ -488,8 +492,13 @@ export interface WorkoutReport {
   volumeKg: number;
   doneSets: number;
   totalSets: number;
-  /** Por ejercicio, cada serie realizada como «60 kg × 8». */
-  exercises: { id: number; name: string; sets: string[] }[];
+  /** Por ejercicio, cada serie realizada como «60 kg × 8», y el nuevo PR si lo superó. */
+  exercises: { id: number; name: string; sets: string[]; record: number | null }[];
+}
+
+/** PR: un peso mayor que el mayor de los entrenamientos finalizados anteriores. La primera vez no cuenta. */
+export function isPersonalRecord(exercise: WorkoutExercise, weightKg: number | null): boolean {
+  return exercise.previousBestWeightKg !== null && weightKg !== null && weightKg > exercise.previousBestWeightKg;
 }
 
 /** Reporte que se muestra al finalizar un entrenamiento. */
@@ -510,6 +519,8 @@ export function workoutReport(workout: Workout): WorkoutReport {
         const amount = exercise.measurementType === 'duration' ? formatDuration(set.durationSeconds ?? 0) : String(set.repetitions);
         return set.weightKg === null ? amount + (exercise.measurementType === 'duration' ? '' : ' rep.') : `${kg(set.weightKg)} × ${amount}`;
       }),
+      record: exercise.sets.reduce<number | null>((record, set) =>
+        set.status === 'done' && isPersonalRecord(exercise, set.weightKg) && set.weightKg! > (record ?? 0) ? set.weightKg : record, null),
     })),
   };
 }

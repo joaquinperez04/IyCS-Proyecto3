@@ -5,13 +5,13 @@ import { parseTrainerRoute, trainerHref } from '../src/trainers/trainer-navigati
 
 const summary = {
   id: 30, programId: 4, routineId: 5, routineName: 'Día A', routinePosition: 1, status: 'completed', workoutDate: '2026-12-14',
-  startedAt: '2026-12-14T15:00:00.000Z', endedAt: '2026-12-14T16:00:00.000Z', durationSeconds: 3600, doneSets: 1, prescribedSets: 1, extraSets: 0,
+  startedAt: '2026-12-14T15:00:00.000Z', endedAt: '2026-12-14T16:00:00.000Z', durationSeconds: 3600, doneSets: 1, prescribedSets: 1, extraSets: 0, personalRecords: 0,
 };
 const workout = {
   id: 30, programId: 4, routineId: 5, routineName: 'Día A', routineDescription: null, routinePosition: 1, status: 'completed',
   workoutDate: '2026-12-14', startedAt: '2026-12-14T15:00:00.000Z', endedAt: '2026-12-14T16:00:00.000Z', durationSeconds: 3600, comment: null,
   exercises: [{
-    id: 1, position: 1, exerciseId: 10, exerciseName: 'Sentadilla', target: 'quads', equipment: 'barbell', instructions: 'Instrucciones', measurementType: 'repetitions', setCount: 1, recommendedRepetitions: 8,
+    id: 1, position: 1, exerciseId: 10, exerciseName: 'Sentadilla', target: 'quads', equipment: 'barbell', instructions: 'Instrucciones', previousBestWeightKg: null, measurementType: 'repetitions', setCount: 1, recommendedRepetitions: 8,
     recommendedDurationSeconds: null, recommendedWeightKg: 60, restSeconds: null, recommendedRir: null, comment: null,
     sets: [{ id: 1, setNumber: 1, extra: false, status: 'done', repetitions: 8, durationSeconds: null, weightKg: 60 }],
   }],
