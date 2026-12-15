@@ -49,10 +49,11 @@ async function startTrackingApp(t, prefix) {
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
 
-  /** Crea una cuenta, inicia sesión y devuelve su id y la cookie de sesión. */
-  async function account(role, firstName = 'Prueba', lastName = 'Seguimiento') {
+  /** Crea una cuenta y, salvo `login: false`, inicia sesión y devuelve también la cookie (el login tiene límite de intentos). */
+  async function account(role, firstName = 'Prueba', lastName = 'Seguimiento', { login = true } = {}) {
     const saved = await db.getRepository(UserSchema).save({ firstName, lastName, email: `${prefix}-${randomUUID()}@example.test`, role, passwordHash });
     accounts.push(saved);
+    if (!login) return { id: saved.id, firstName, lastName, cookie: null };
     const response = await call('session', null, 'POST', { email: saved.email, password });
     assert.equal(response.status, 200); await response.arrayBuffer();
     const cookie = response.headers.getSetCookie().find((header) => /Path=\/users;/i.test(header)).split(';')[0];

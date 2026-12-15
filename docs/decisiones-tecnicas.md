@@ -209,6 +209,20 @@ Se implementó lo mínimo indicado entre paréntesis; conviene confirmarlo:
 - **Interfaz:** «Asistencia» en el inicio del administrador, con selector de fechas y atajos (4 semanas, 3 meses). Muestra los totales, la franja de mayor concurrencia, la tabla semanal con barras y la grilla sombreada por intensidad.
 - **Tests:** el helper `test/helpers/tracking-app.cjs` usa por defecto un `routine_id` alto y aleatorio, para no chocar con la restricción de una rutina completada por día.
 
+## Avisos de vencimiento de programas (etapa 8, US-023)
+
+- **Lo que ya estaba:** un programa vencido sigue activo hasta que el entrenador lo renueva o lo finaliza (US-010). Esta etapa agrega los avisos.
+- **Módulo nuevo `notifications`:** sin tablas ni migraciones. Los avisos se calculan al consultar con la fecha del gimnasio (`Clock`), así que siempre reflejan el día actual sin tareas programadas. Desaparecen solos al renovar o finalizar el programa, o al desvincularse el alumno.
+- **Patrón Strategy (SOLID):** cada regla extiende la abstracción `ExpiryRule` y decide si un programa merece aviso.
+  - `ExpiredProgramRule` avisa cuando el programa ya venció y sigue activo.
+  - `ExpiringSoonRule(7)` avisa cuando vence dentro de los próximos 7 días, hoy incluido.
+  - El caso de uso `ExpiryAlerts` recibe la lista de reglas por inyección (`EXPIRY_RULES`) y solo conoce la abstracción (inversión de dependencias).
+  - Para sumar una regla se agrega una clase y se la registra en el módulo, sin modificar el caso de uso (abierto/cerrado).
+  - Cada programa recibe a lo sumo un aviso: el de la primera regla que aplica.
+- **Alcance:** programas activos y no eliminados, de planes vigentes de los alumnos vinculados al entrenador de la sesión. Se ordenan primero los vencidos (los más atrasados arriba) y después los próximos a vencer.
+- **API (entrenador):** `GET users/me/alerts`.
+- **Interfaz:** «Avisos de vencimiento» en el inicio del entrenador, con el alumno, el programa, la fecha y la acción sugerida. Cada aviso abre el programa, donde se renueva o se finaliza. Sin avisos, la sección no se muestra.
+
 ## Detalles definidos a criterio técnico (punto H)
 
 Los marcados como pendientes se aplicarán en la etapa correspondiente.
@@ -221,13 +235,12 @@ Los marcados como pendientes se aplicarán en la etapa correspondiente.
 
 ## Estado actual y próximos pasos
 
-Estado al cierre de la etapa 5 (14/12/2026).
+Estado al cierre de la etapa 8 (15/12/2026).
 
 ### Historias de usuario
 
-- **Completas:** US-001 a US-007, US-009 a US-015 y US-018 a US-020. En US-015, el comentario es solo general (ver las decisiones pendientes de la etapa 5).
-- **Parcial:** US-008. La lista de alumnos vinculados y su plan están hechos; faltan los entrenamientos realizados y el progreso del alumno, que dependen de US-016 y US-017.
-- **Pendientes:** US-016, US-017, US-021, US-022 y US-023. De US-023 ya está cubierto que un programa vencido siga activo hasta renovarse o finalizarse (US-010); faltan las notificaciones.
+- **Completas:** US-001 a US-023. En US-015 el comentario es solo general (ver las decisiones pendientes de la etapa 5).
+- **Pendiente fuera del alcance de las historias:** la asistencia de entrenadores. US-022 informa solo la de alumnos y no se agregó la migración 016.
 
 Los criterios de US-010 y US-013 se ajustaron al comportamiento implementado:
 
@@ -239,22 +252,15 @@ Con la etapa 5 quedaron probados los criterios que dependían de los entrenamien
 - **US-009 y US-010:** al eliminar un plan o un programa se conservan los entrenamientos realizados.
 - **US-011:** solo se pueden iniciar rutinas listas.
 
-### Orden de trabajo que sigue
+### Etapas 6 a 8
 
-1. **Etapa 6:** US-016 (historial de entrenamientos), US-017 (progreso) y lo que falta de US-008. Leen `workouts`, `workout_exercises` y `workout_sets` sin cambiar su estructura:
-   - el historial lista los entrenamientos cerrados (`completed`/`abandoned`) con su copia de la rutina;
-   - el progreso agrupa las series `done` por `exercise_id`;
-   - el volumen es la suma de repeticiones × peso de las series realizadas.
-2. **Etapa 7:** US-021, cumplimiento de los alumnos. Compara cada serie prescrita (`set_number <= set_count`) contra la prescripción común del ejercicio. Las `not_done` cuentan 0 % y las adicionales no entran en el cálculo.
-3. **Etapa 8:** US-022 y US-023 (US-018, US-019 y US-020 ya están hechas).
-
-**Restricción vigente:** la asistencia de entrenadores sigue pendiente. No se implementa ni se agrega la migración 016 hasta llegar a US-022, donde las métricas de asistencia se hacen sin la parte de entrenadores.
+Están descriptas en sus secciones: historial (US-016), progreso (US-017), seguimiento por el entrenador (US-008), cumplimiento (US-021), asistencia (US-022) y avisos de vencimiento (US-023). Ninguna cambió el esquema: todas leen `workouts`, `workout_exercises`, `workout_sets` y la planificación.
 
 ### Puesta en marcha y pruebas
 
-1. **Base de datos:** levantar MySQL con Docker (`compose.yaml`). En `backend`, correr `npm run db:migrate`; aplica las migraciones pendientes, incluidas de la 011 a la 015. Todas se pueden volver a correr si se interrumpen.
+1. **Base de datos:** levantar MySQL con Docker (`compose.yaml`). En `backend`, correr `npm run db:migrate`; aplica las migraciones pendientes, incluidas de la 011 a la 015 (las etapas 6 a 8 no agregan migraciones). Todas se pueden volver a correr si se interrumpen.
 2. **Backend:**
-   - `npm test` compila y corre `test/*.test.cjs` contra la base de desarrollo, un archivo por vez (`--test-concurrency=1`); tarda unos 2 minutos.
+   - `npm test` compila y corre `test/*.test.cjs` contra la base de desarrollo, un archivo por vez (`--test-concurrency=1`); tarda unos 3 a 4 minutos. Los tests de seguimiento comparten `test/helpers/tracking-app.cjs`.
    - Las cuentas de prueba usan el dominio `@example.test` y se borran al terminar.
    - La compilación reemplaza `dist`: si el servidor de desarrollo estaba corriendo, hay que volver a levantarlo con `npm run start:dev`.
 3. **Frontend:** en `frontend`, `npx tsc --noEmit -p .` y `node --test test/*.test.mjs`. Node solo importa los archivos `.ts`, así que la lógica que se quiera probar va en `.ts` y no en componentes `.tsx`.

@@ -16,6 +16,7 @@ import { WorkoutPanel } from '../workouts/WorkoutPanel.tsx';
 import { WorkoutHistoryPanel } from '../workouts/WorkoutHistoryPanel.tsx';
 import { getWorkoutHistory } from '../workouts/workouts.ts';
 import { AttendancePanel } from '../admin/AttendancePanel.tsx';
+import { ExpiryAlertsPanel } from '../trainers/ExpiryAlertsPanel.tsx';
 import { ProgressPanel } from '../workouts/ProgressPanel.tsx';
 import { getWorkoutProgress } from '../workouts/progress.ts';
 import type { Theme } from '../ui/theme.ts';
@@ -346,6 +347,7 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
           (home
             ? <>
               <header className="page-head"><h1 id="page-title" tabIndex={-1}>Hola, {user.firstName}</h1></header>
+              <ExpiryAlertsPanel onOpen={alert => navigate({ screen: 'program', studentId: alert.studentId, programId: alert.programId })} />
               <div className="home-links">
                 <button className="routine-row" onClick={() => navigate({ screen: 'students' })}>
                   <span className="row-copy">
