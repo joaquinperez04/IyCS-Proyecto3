@@ -26,7 +26,7 @@ export interface WorkoutCompliance {
   workoutId: number;
   workoutDate: string;
   routineName: string;
-  status: 'completed' | 'abandoned';
+  status: 'completed';
   prescribedSets: number;
   compliance: number;
   exercises: ExerciseCompliance[];
@@ -60,7 +60,7 @@ function isExercise(value: unknown): value is ExerciseCompliance {
 function isWorkout(value: unknown): value is WorkoutCompliance {
   return isRecordWithKeys(value, ['workoutId', 'workoutDate', 'routineName', 'status', 'prescribedSets', 'compliance', 'exercises']) &&
     isId(value.workoutId) && isDate(value.workoutDate) && typeof value.routineName === 'string' &&
-    (value.status === 'completed' || value.status === 'abandoned') && isId(value.prescribedSets) && isPercent(value.compliance) &&
+    value.status === 'completed' && isId(value.prescribedSets) && isPercent(value.compliance) &&
     Array.isArray(value.exercises) && value.exercises.length > 0 && value.exercises.every(isExercise);
 }
 

@@ -110,7 +110,7 @@ export function CompliancePanel({ studentId, studentName, onOpenStudent, onOpenW
         </ul>)}
     {!error && studentId !== undefined && detail &&
       (detail.workouts.length === 0
-        ? <div className="empty"><h2>Sin entrenamientos en el período</h2><p>El cumplimiento se calcula con los entrenamientos completados o abandonados.</p></div>
+        ? <div className="empty"><h2>Sin entrenamientos en el período</h2><p>El cumplimiento se calcula con los entrenamientos finalizados.</p></div>
         : <>
           <dl className="progress-stats">
             <div><dt>Cumplimiento del período</dt><dd><Percent value={detail.compliance} /></dd></div>

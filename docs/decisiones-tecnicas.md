@@ -101,9 +101,9 @@ Se adelantaron a la etapa 8 porque no dependen de los entrenamientos.
 
 ### Base de datos (migración 015)
 
-- **`workouts`:** un entrenamiento por ejecución de una rutina. Guarda una copia de la rutina (`routine_name`, `routine_description`, `routine_position`), el programa (`program_id`), el estado (`in_progress`/`completed`/`abandoned`), el día del gimnasio en que se inició (`workout_date`), `started_at`, `ended_at` y un comentario general opcional.
+- **`workouts`:** un entrenamiento por ejecución de una rutina. Guarda una copia de la rutina (`routine_name`, `routine_description`, `routine_position`), el programa (`program_id`), el estado (`in_progress`/`completed`; `abandoned` se quitó en la migración 017), el día del gimnasio en que se inició (`workout_date`), `started_at`, `ended_at` y un comentario general opcional.
   - `routine_id` identifica la rutina de origen **sin clave foránea**: las rutinas se eliminan físicamente y el entrenamiento debe conservarse.
-  - Dos columnas generadas con UNIQUE garantizan las reglas aun con solicitudes concurrentes: `in_progress_student_id` (un solo entrenamiento en curso por alumno) y `completed_routine_id` + `workout_date` (una rutina se completa una sola vez por día; los abandonos no cuentan).
+  - Dos columnas generadas con UNIQUE garantizan las reglas aun con solicitudes concurrentes: `in_progress_student_id` (un solo entrenamiento en curso por alumno) y `completed_routine_id` + `workout_date` (una rutina se completa una sola vez por día).
   - CHECK: estados válidos y `ended_at` presente si y solo si el entrenamiento ya no está en curso.
 - **`workout_exercises`:** copia de cada ejercicio de la rutina con toda su prescripción (`set_count`, tipo de medida, repeticiones o duración, peso, descanso y RIR), su orden (`position`, tomado del orden por id de la rutina) y el nombre del ejercicio al iniciar. La FK al catálogo es RESTRICT.
 - **`workout_sets`:** una fila por serie, numerada 1..N dentro del ejercicio. Al iniciar se crean pendientes las series prescritas; una serie con `set_number > set_count` es adicional.
@@ -121,7 +121,7 @@ Se adelantaron a la etapa 8 porque no dependen de los entrenamientos.
 - La copia de la planificación se lee con bloqueos compartidos en el orden plan → programa → rutina → ejercicios, el mismo que usa la edición del entrenador, para no copiar un estado intermedio.
 - **Registrar series:** cada serie se guarda al registrarla, con su estado `done` (con resultados), `not_done` o `pending`. Los valores pueden diferir de la recomendación: solo se valida que correspondan al tipo de medida. El peso es opcional en ambos tipos.
 - **Series adicionales:** se agregan ya realizadas, a continuación de las existentes, sin cambiar `set_count`. Se pueden quitar mientras el entrenamiento está en curso, y las siguientes se renumeran. Las prescritas no se quitan: se marcan como no realizadas.
-- **Cerrar** (`complete` o `abandon`): las series pendientes pasan a `not_done` y se registra `ended_at`. La duración se calcula como `ended_at − started_at`; en un abandono, hasta el momento del abandono (punto H).
+- **Finalizar** (`complete`): las series pendientes pasan a `not_done` y se registra `ended_at`. La duración se calcula como `ended_at − started_at`. Exige al menos una serie realizada. Descartar borra el entrenamiento. *(Desde la migración 017.)*
 - Todas las escrituras bloquean el entrenamiento filtrando por alumno y exigen que siga en curso; si no, responden 409 con `code: 'not-in-progress'`. Un entrenamiento de otro alumno responde 404, sin revelar que existe.
 - La planificación puede cambiar, finalizarse o eliminarse después de iniciado el entrenamiento: el entrenamiento conserva su copia.
 - US-018 también impide eliminar un ejercicio usado en entrenamientos (409). Por eso el mensaje ahora menciona «rutinas o entrenamientos registrados».
@@ -132,7 +132,7 @@ Todas las rutas son del alumno, en `users/me/workouts`, y la identidad sale siem
 
 - `GET today`: `{ inProgress, completedRoutineIds }`. Devuelve el entrenamiento en curso aunque se haya iniciado otro día, para retomarlo.
 - `GET :id`: un entrenamiento propio, con sus ejercicios y series.
-- `POST ` (201), `PUT :id/sets/:setId`, `POST :id/exercises/:workoutExerciseId/sets` (201), `DELETE :id/sets/:setId`, `PUT :id/comment`, `POST :id/complete` y `POST :id/abandon` (200). Todas devuelven el entrenamiento actualizado.
+- `POST ` (201), `PUT :id/sets/:setId`, `POST :id/exercises/:workoutExerciseId/sets` (201), `DELETE :id/sets/:setId`, `PUT :id/comment`, `POST :id/complete` (200). Todas devuelven el entrenamiento actualizado. `DELETE :id` (204) lo descarta. *(Desde la migración 017.)*
 - Errores: dato inválido → 400 con `fieldErrors`; rutina, entrenamiento o serie inexistente o ajeno → 404; conflicto → 409 con un `code` (`no-trainer`, `routine-not-ready`, `in-progress`, `completed-today`, `not-in-progress`, `not-extra`). El frontend muestra su propio mensaje para cada código.
 
 ### Interfaz
@@ -141,7 +141,7 @@ Todas las rutas son del alumno, en `users/me/workouts`, y la identidad sale siem
 - En la rutina se ofrece «Iniciar entrenamiento», «Retomar entrenamiento», o un aviso si está completada hoy o no está lista.
 - La pantalla del entrenamiento (`#my-workout/:id`) muestra el tiempo transcurrido, el avance sobre las series prescritas y cada ejercicio con lo indicado.
   - Cada serie se registra con sus valores, que vienen precargados con lo recomendado, o se marca «No la hice». Después se puede corregir o volver a dejar pendiente.
-  - También permite agregar o quitar series adicionales, escribir el comentario general, finalizar y abandonar. Finalizar y abandonar piden confirmación e informan cuántas series pendientes quedarán como no realizadas.
+  - También permite agregar o quitar series adicionales, escribir el comentario general, finalizar y descartar. Las dos piden confirmación; finalizar informa cuántas series pendientes quedarán como no realizadas. *(Desde la migración 017.)*
   - Un entrenamiento cerrado se ve en solo lectura.
 - **Temporizador de descanso:** al registrar una serie de un ejercicio con descanso indicado, se muestra una cuenta regresiva que se puede saltar. Es solo de la interfaz y no se guarda.
 - Como cada serie se guarda al registrarla, si se cierra la aplicación o se pierde la conexión, lo confirmado no se pierde y el entrenamiento se retoma desde «Mi plan» o recargando su dirección.
@@ -155,7 +155,7 @@ Se implementó lo mínimo indicado entre paréntesis; conviene confirmarlo:
 3. **Entrenamiento que cruza la medianoche, o que queda abierto varios días:** el día del entrenamiento es el del inicio, también para «una rutina completada por día». No hay cierre automático por tiempo. *(Queda en curso hasta que el alumno lo cierre.)*
 4. **Comentarios por ejercicio:** el criterio de la US-015 menciona comentarios «sobre el entrenamiento o sobre un ejercicio», pero el pedido de implementación indica un solo comentario general. *(Resuelto: se agregó el comentario por ejercicio; ver la sección siguiente.)*
 5. **RIR real:** no se registra el RIR alcanzado, solo el prescrito. *(No pedido.)*
-6. **Asistencia:** la US-015 dice que al iniciar se registra la asistencia. Se toma `workouts.started_at` como registro de asistencia (alumno + día, en la franja de su primer inicio, punto H) y no se creó una tabla aparte. US-022 debe confirmar que le alcanza.
+6. **Asistencia:** la US-015 dice que al iniciar se registra la asistencia. Se toma `workouts.started_at` como registro de asistencia (alumno + día, en la franja de su primer inicio, punto H) y no se creó una tabla aparte. US-022 debe confirmar que le alcanza. *(Desde la migración 017 solo cuentan los entrenamientos finalizados.)*
 7. **Límite de series adicionales:** solo el técnico de la columna (65535). *(No hay regla de negocio.)*
 
 ### Comentario por ejercicio (migración 016)
@@ -165,10 +165,19 @@ Se implementó lo mínimo indicado entre paréntesis; conviene confirmarlo:
 - **API:** `PUT users/me/workouts/:id/exercises/:workoutExerciseId/comment` con `{ comment }`; devuelve el entrenamiento actualizado. Cada ejercicio del entrenamiento incluye `comment`.
 - **Interfaz:** cada ejercicio en curso tiene un botón de tres puntos con la opción «Agregar comentario» o «Editar comentario», para no ocupar espacio fijo. El comentario se muestra debajo de las indicaciones del ejercicio, también en el historial del alumno y en el seguimiento del entrenador. Al finalizar o abandonar se guardan los comentarios escritos y no guardados.
 
+### Finalizar, descartar y cierre automático (migración 017)
+
+- **Dos salidas:** finalizar o descartar. No hay pausa ni abandono.
+  - **Finalizar** exige al menos una serie realizada (409 `nothing-done`); las pendientes quedan como no realizadas.
+  - **Descartar** (`DELETE users/me/workouts/:id`, 204) borra el entrenamiento con sus ejercicios y series: no cuenta en el historial, el progreso, el cumplimiento ni la asistencia, y la rutina se puede volver a empezar ese día. Si el alumno intenta finalizar sin series realizadas, el diálogo ofrece descartar.
+- **`workout_sets.recorded_at`:** cuándo registró el alumno cada serie (realizada o no). Vuelve a `NULL` si la serie pasa a pendiente; las que cierra la finalización no lo tienen.
+- **Cierre automático:** cada 15 minutos el backend busca entrenamientos en curso sin actividad hace 3 horas (desde la última serie registrada o, si no hay, desde el inicio). Con alguna serie realizada se finalizan con `ended_at` = hora de la última serie realizada; sin ninguna se descartan. No corre al arrancar el backend, así que el cierre puede demorar hasta 15 minutos más. Cada entrenamiento se vuelve a comprobar bajo bloqueo antes de cerrarlo.
+- **Datos existentes:** la migración pasó los abandonados con series realizadas a finalizados y borró el resto (y los que chocaban con otro finalizado de la misma rutina ese día). El estado `abandoned` ya no es válido en MySQL.
+
 ## Historial de entrenamientos (etapa 6, US-016)
 
 - **Sin cambios de esquema.** Se lee `workouts`, `workout_exercises` y `workout_sets` tal como los dejó la etapa 5.
-- **Qué entra en el historial:** los entrenamientos cerrados (`completed` y `abandoned`) del alumno de la sesión, del más reciente al más antiguo (`started_at`, y a igualdad, `id`). El que está en curso no aparece: se retoma desde «Mi plan».
+- **Qué entra en el historial:** los entrenamientos finalizados del alumno de la sesión, del más reciente al más antiguo (`started_at`, y a igualdad, `id`). El que está en curso no aparece: se retoma desde «Mi plan».
 - Incluye los entrenamientos de programas finalizados o eliminados y de planes eliminados, porque cada entrenamiento conserva su copia de la rutina.
 - **Resumen por entrenamiento:** fecha, rutina (nombre y día), estado, duración y series. `doneSets` y `prescribedSets` cuentan solo las series prescritas; las adicionales realizadas se informan aparte en `extraSets`. Las series se cuentan en una subconsulta agrupada para no multiplicar filas.
 - **API:** `GET users/me/workouts/history` (alumno). Se declara antes de `GET users/me/workouts/:id` para que «history» no se tome como identificador. El detalle reutiliza `GET users/me/workouts/:id`, que ya devolvía entrenamientos cerrados en solo lectura.
@@ -176,7 +185,7 @@ Se implementó lo mínimo indicado entre paréntesis; conviene confirmarlo:
 
 ## Progreso del alumno (etapa 6, US-017)
 
-- **Sin cambios de esquema.** Se calcula al consultar, con las series `done` de los entrenamientos cerrados (completados y abandonados) del alumno. El entrenamiento en curso no cuenta hasta cerrarse.
+- **Sin cambios de esquema.** Se calcula al consultar, con las series `done` de los entrenamientos finalizados del alumno. El entrenamiento en curso no cuenta hasta cerrarse.
 - **Agrupación:** por `exercise_id` del catálogo y, dentro de cada ejercicio, por entrenamiento (del más antiguo al más reciente). El nombre y el tipo de medida que se muestran son los del entrenamiento más reciente.
 - **Las series adicionales cuentan:** son peso efectivamente levantado. Solo el cumplimiento (US-021) las excluye.
 - **Métricas por entrenamiento:** series realizadas, repeticiones totales, peso máximo, 1RM estimado, volumen (repeticiones × peso) y, en ejercicios por tiempo, la mayor duración. Por ejercicio se informan las mejores marcas de todos los entrenamientos.
@@ -190,21 +199,21 @@ Se implementó lo mínimo indicado entre paréntesis; conviene confirmarlo:
 - **Regla de negocio:** «al final de cada entrenamiento se entrega un reporte del volumen cargado, duración, PRs y más».
 - **Sin cambios de esquema ni de API:** el reporte se calcula en el frontend con el entrenamiento que devuelve `POST …/complete` (función pura `workoutReport` en `workouts.ts`).
 - **Contenido:** «¡Entrenamiento finalizado!», duración en minutos (redondeada; menos de un minuto se muestra «< 1»), volumen total (repeticiones × peso de las series realizadas con peso, incluidas las adicionales, igual que en US-017), series realizadas sobre el total de series y un cuadro por ejercicio con cada serie realizada como «60 kg × 8». Los ejercicios por duración no suman volumen.
-- **Interfaz:** aparece solo al finalizar (no al abandonar), en el mismo diálogo de la confirmación. «Cerrar» lleva de vuelta a «Mi plan».
+- **Interfaz:** aparece al finalizar (no al descartar), en el mismo diálogo de la confirmación. «Cerrar» lleva de vuelta a «Mi plan».
 - **Pendiente:** los PRs.
 
 ## Seguimiento del alumno por el entrenador (etapa 6, resto de US-008)
 
 - **Qué se agregó:** el entrenador vinculado ve los entrenamientos realizados del alumno (listado y detalle) y su progreso, con las mismas lecturas y cálculos que ve el alumno (US-016 y US-017). La lista de alumnos y su plan ya estaban hechos.
 - **Acceso:** el caso de uso `StudentTracking` verifica en cada consulta que el entrenador de la sesión sea el asignado al alumno (`findAssignment`), como `TrainingPlans`. Sin vínculo responde 403; al desvincularse se pierde el acceso. Alumno y administrador reciben 403 por rol.
-- **Entrenamiento en curso:** no se muestra al entrenador (404) hasta que el alumno lo complete o lo abandone.
+- **Entrenamiento en curso:** no se muestra al entrenador (404) hasta que se finalice.
 - **API (entrenador):** `GET users/students/:studentId/workouts`, `GET users/students/:studentId/workouts/progress` y `GET users/students/:studentId/workouts/:id`. Las sirve `StudentWorkoutsController`, en el módulo de entrenamientos y con el middleware de sesión.
 - **Interfaz:** en la ficha del alumno, debajo de la cabecera, «Entrenamientos realizados» (`#workouts/:studentId[/:workoutId]`) y «Progreso» (`#progress/:studentId[/:exerciseId]`). Se reutilizan `WorkoutHistoryPanel`, `ProgressPanel` y `WorkoutPanel`, que ahora recibe de dónde cargar el entrenamiento. El cliente del entrenador (`student-tracking.ts`) tiene sus propios mensajes de error.
 - **Ajustes al historial (US-016):** el detalle muestra la fecha del entrenamiento y el listado usa el singular «1 adicional».
 
 ## Cumplimiento de los alumnos (etapa 7, US-021)
 
-- **Sin cambios de esquema.** Se calcula al consultar con las series prescritas (`set_number <= set_count`) de los entrenamientos cerrados (completados y abandonados). Las adicionales no entran.
+- **Sin cambios de esquema.** Se calcula al consultar con las series prescritas (`set_number <= set_count`) de los entrenamientos finalizados. Las adicionales no entran.
 - **Cumplimiento de una serie (0 a 1):** una serie `not_done` (o que quedó `pending`) vale 0. Una realizada vale la menor proporción alcanzada entre lo indicado: repeticiones o duración y, si hay peso indicado, peso. Cada proporción tiene tope 1, así que superar lo indicado no compensa otra serie. Si el ejercicio no tiene nada medible indicado, una serie realizada vale 1.
 - **Agregación:** el porcentaje de un ejercicio, de un entrenamiento y del período es el promedio de sus series prescritas (cada serie pesa lo mismo), redondeado a entero. Un alumno sin entrenamientos en el período no tiene porcentaje (`null`); no se toma como 0 %.
 - **Período:** últimos 7, 30 o 90 días hasta hoy inclusive (`Clock`), por `workout_date`. Por defecto 30. Otro valor responde 400.
@@ -215,7 +224,7 @@ Se implementó lo mínimo indicado entre paréntesis; conviene confirmarlo:
 ## Métricas de asistencia (etapa 8, US-022)
 
 - **Sin migración nueva.** Se confirmó que `workouts.started_at` alcanza como registro de asistencia de alumnos, así que no se agregó la migración 016. La asistencia de entrenadores sigue pendiente y el reporte lo aclara.
-- **Qué es una asistencia:** un alumno en un día de calendario (`workout_date`), aunque inicie más de un entrenamiento. Cuentan los entrenamientos en curso, completados y abandonados, porque la asistencia se registra al iniciar (US-015). Se filtra por `role = 'student'`.
+- **Qué es una asistencia:** un alumno en un día de calendario (`workout_date`), aunque inicie más de un entrenamiento. Solo cuentan los entrenamientos finalizados: uno en curso todavía no cuenta y uno descartado no queda registrado. *(Desde la migración 017.)* Se filtra por `role = 'student'`.
 - **Franja horaria:** la del primer inicio del día (punto H). La hora se calcula en la zona del gimnasio con `Clock.hourOf` (Intl), sin depender de las tablas de zonas horarias de MySQL. Franjas: 00–06, 06–09, 09–12, 12–15, 15–18, 18–21 y 21–24 h.
 - **Período:** `from` y `to` (AAAA-MM-DD, inclusive), de hasta 366 días. Por defecto, los últimos 28 días hasta hoy. Inválido responde 400 con `fieldErrors`.
 - **Reporte:** totales (asistencias y alumnos distintos), una fila por semana de lunes a domingo recortada al período (también las vacías) y una grilla de día de la semana por franja. Con 0 asistencias la interfaz muestra «Sin asistencias en el período».
@@ -242,7 +251,6 @@ Se implementó lo mínimo indicado entre paréntesis; conviene confirmarlo:
 
 Los marcados como pendientes se aplicarán en la etapa correspondiente.
 
-- La duración de un entrenamiento abandonado se calcula hasta el momento del abandono. *(Aplicado en la etapa 5.)*
 - La clave foránea de los entrenamientos al catálogo de ejercicios es RESTRICT: US-018 impide borrar un ejercicio usado en rutinas o entrenamientos. *(Aplicado en la migración 015.)*
 - Los ejercicios de una rutina se ordenan por id, sin columna de posición. La copia de rutinas al renovar respeta ese orden.
 - Con 1 repetición, el 1RM es el mismo peso levantado. *(Aplicado en US-017.)*
@@ -275,7 +283,7 @@ Están descriptas en sus secciones: historial (US-016), progreso (US-017), segui
 
 ### Puesta en marcha y pruebas
 
-1. **Base de datos:** levantar MySQL con Docker (`compose.yaml`). En `backend`, correr `npm run db:migrate`; aplica las migraciones pendientes, incluidas de la 011 a la 016 (las etapas 6 a 8 no agregan migraciones; la 016 es el comentario por ejercicio de US-015). Todas se pueden volver a correr si se interrumpen.
+1. **Base de datos:** levantar MySQL con Docker (`compose.yaml`). En `backend`, correr `npm run db:migrate`; aplica las migraciones pendientes, incluidas de la 011 a la 017 (las etapas 6 a 8 no agregan migraciones; la 016 y la 017 son el comentario por ejercicio y el descarte de US-015). Todas se pueden volver a correr si se interrumpen.
 2. **Backend:**
    - `npm test` compila y corre `test/*.test.cjs` contra la base de desarrollo, un archivo por vez (`--test-concurrency=1`); tarda unos 3 a 4 minutos. Los tests de seguimiento comparten `test/helpers/tracking-app.cjs`.
    - Las cuentas de prueba usan el dominio `@example.test` y se borran al terminar.

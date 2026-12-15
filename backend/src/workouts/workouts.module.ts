@@ -13,6 +13,7 @@ import { StudentTracking } from './application/student-tracking.js';
 import { TrainerCompliance } from './application/trainer-compliance.js';
 import { Workouts } from './application/workouts.js';
 import { WorkoutRepository } from './domain/workout.repository.js';
+import { IdleWorkoutsScheduler } from './infrastructure/idle-workouts.scheduler.js';
 import { TypeOrmWorkoutRepository } from './infrastructure/typeorm-workout.repository.js';
 import { AttendanceController } from './presentation/attendance.controller.js';
 import { ComplianceController, StudentWorkoutsController } from './presentation/student-workouts.controller.js';
@@ -27,6 +28,7 @@ import { WorkoutsController } from './presentation/workouts.controller.js';
       provide: Workouts, inject: [WorkoutRepository, StudentPlanning, Clock],
       useFactory: (workouts: WorkoutRepository, planning: StudentPlanning, clock: Clock) => new Workouts(workouts, planning, clock),
     },
+    { provide: IdleWorkoutsScheduler, inject: [Workouts], useFactory: (workouts: Workouts) => new IdleWorkoutsScheduler(workouts) },
     {
       provide: StudentTracking, inject: [WorkoutRepository, TrainerRequestRepository],
       useFactory: (workouts: WorkoutRepository, assignments: TrainerRequestRepository) => new StudentTracking(workouts, assignments),

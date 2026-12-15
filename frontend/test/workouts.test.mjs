@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  addExtraSet, closeWorkout, formatElapsed, getWorkout, getWorkoutsToday, isWorkout, parseSetResult, recordWorkoutSet, removeExtraSet,
+  addExtraSet, completeWorkout, discardWorkout, formatElapsed, getWorkout, getWorkoutsToday, isWorkout, parseSetResult, recordWorkoutSet, removeExtraSet,
   saveExerciseComment, saveWorkoutComment, setResultDraft, setResultSummary, startWorkout, workoutProgress, workoutReport,
 } from '../src/workouts/workouts.ts';
 
@@ -42,7 +42,7 @@ test('US-015: cada escritura usa su ruta, método y cuerpo, y espera el entrenam
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     calls.push([url.replace('http://127.0.0.1:3000/users/me/workouts', ''), options.method, options.body === undefined ? undefined : JSON.parse(options.body)]);
     if (url.endsWith('/complete')) return Response.json(completed);
-    if (url.endsWith('/abandon')) return Response.json({ ...completed, status: 'abandoned' });
+    if (options.method === 'DELETE' && url.endsWith('/30')) return new Response(null, { status: 204 });
     return Response.json(workout, { status: options.method === 'POST' ? 201 : 200 });
   });
   await startWorkout(5, t.signal);
@@ -54,8 +54,8 @@ test('US-015: cada escritura usa su ruta, método y cuerpo, y espera el entrenam
   await saveWorkoutComment(30, '   ', t.signal);
   await saveExerciseComment(30, 40, '  Hombro  ', t.signal);
   await saveExerciseComment(30, 40, '', t.signal);
-  await closeWorkout(30, 'complete', t.signal);
-  await closeWorkout(30, 'abandon', t.signal);
+  await completeWorkout(30, t.signal);
+  assert.equal(await discardWorkout(30, t.signal), undefined);
   assert.deepEqual(calls, [
     ['', 'POST', { routineId: 5 }],
     ['/30/sets/2', 'PUT', { status: 'done', repetitions: 9, durationSeconds: null, weightKg: null }],
@@ -67,7 +67,7 @@ test('US-015: cada escritura usa su ruta, método y cuerpo, y espera el entrenam
     ['/30/exercises/40/comment', 'PUT', { comment: 'Hombro' }],
     ['/30/exercises/40/comment', 'PUT', { comment: null }],
     ['/30/complete', 'POST', undefined],
-    ['/30/abandon', 'POST', undefined],
+    ['/30', 'DELETE', undefined],
   ]);
   await assert.rejects(saveWorkoutComment(30, 'x'.repeat(2001), t.signal), error => error.status === 400);
   await assert.rejects(saveExerciseComment(30, 40, 'x'.repeat(2001), t.signal), error => error.status === 400);
@@ -79,7 +79,7 @@ test('US-015: cada escritura usa su ruta, método y cuerpo, y espera el entrenam
 
 test('US-015: muestra un mensaje propio para cada conflicto sin exponer el texto del servidor', async t => {
   const cases = [
-    ['no-trainer', /entrenador vinculado/], ['routine-not-ready', /no dejó lista/], ['in-progress', /en curso/],
+    ['no-trainer', /entrenador vinculado/], ['routine-not-ready', /no dejó lista/], ['in-progress', /en curso/], ['nothing-done', /al menos una serie/],
     ['completed-today', /Ya completaste esta rutina hoy/], ['not-in-progress', /solo lectura/], ['otro', /estado del entrenamiento cambió/],
   ];
   for (const [code, message] of cases) {
@@ -116,7 +116,11 @@ test('US-015: rechaza respuestas incoherentes con las reglas del entrenamiento',
   t.mock.method(globalThis, 'fetch', async () => Response.json({ ...workout, id: 31 }));
   await assert.rejects(getWorkout(30, t.signal), /no es válida/);
   t.mock.method(globalThis, 'fetch', async () => Response.json(workout));
-  await assert.rejects(closeWorkout(30, 'complete', t.signal), /no es válida/);
+  await assert.rejects(completeWorkout(30, t.signal), /no es válida/);
+  // Descartar espera 204 sin cuerpo; el estado abandonado ya no existe.
+  t.mock.method(globalThis, 'fetch', async () => Response.json(workout));
+  await assert.rejects(discardWorkout(30, t.signal), /no es válida/);
+  assert.equal(isWorkout({ ...completed, status: 'abandoned' }), false);
   t.mock.method(globalThis, 'fetch', async () => Response.json({ inProgress: completed, completedRoutineIds: [] }));
   await assert.rejects(getWorkoutsToday(t.signal), /no es válida/);
 });

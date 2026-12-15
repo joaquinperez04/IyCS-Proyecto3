@@ -42,7 +42,7 @@ test('US-016: HTTP y MySQL listan solo los entrenamientos cerrados propios, con 
     ],
   });
   const newer = await workout(student, finished.program, {
-    status: 'abandoned', date: '2026-02-12', startedAt: '2026-02-12T13:00:00.000Z', endedAt: '2026-02-12T13:20:00.000Z', routineId: 2, routineName: 'Día B', routinePosition: 2,
+    date: '2026-02-12', startedAt: '2026-02-12T13:00:00.000Z', endedAt: '2026-02-12T13:20:00.000Z', routineId: 2, routineName: 'Día B', routinePosition: 2,
     exercises: [{ exerciseId: squat, name: 'Sentadilla', setCount: 2, sets: [{ repetitions: 10, weightKg: 40 }, { status: 'not_done' }] }],
   });
   // En curso y de otro alumno: no aparecen.
@@ -54,7 +54,7 @@ test('US-016: HTTP y MySQL listan solo los entrenamientos cerrados propios, con 
   const history = await response.json();
   // Del más reciente al más antiguo, con fecha, rutina, estado, duración y series.
   assert.deepEqual(history.map((entry) => [entry.id, entry.workoutDate, entry.routineName, entry.routinePosition, entry.status]),
-    [[newer, '2026-02-12', 'Día B', 2, 'abandoned'], [older, '2026-02-10', 'Día A', 1, 'completed']]);
+    [[newer, '2026-02-12', 'Día B', 2, 'completed'], [older, '2026-02-10', 'Día A', 1, 'completed']]);
   assert.deepEqual(history[1], {
     id: older, programId: finished.program, routineId: 1, routineName: 'Día A', routinePosition: 1, status: 'completed',
     workoutDate: '2026-02-10', startedAt: '2026-02-10T13:00:00.000Z', endedAt: '2026-02-10T14:05:30.000Z', durationSeconds: 3930,

@@ -7,6 +7,9 @@ import {
 import { WorkoutRepository, type WorkoutsToday, type WorkoutTransaction } from '../domain/workout.repository.js';
 import { buildProgress, type ExerciseProgress } from '../domain/workout-progress.js';
 
+/** Horas sin registrar series tras las que un entrenamiento abierto se cierra solo. */
+export const IDLE_HOURS = 3;
+
 /** US-015: el alumno registra la ejecución de una rutina de su programa activo. */
 export class Workouts {
   constructor(
@@ -20,7 +23,7 @@ export class Workouts {
   }
 
   /**
-   * US-016: historial de entrenamientos cerrados (completados o abandonados). Incluye los de programas
+   * US-016: historial de entrenamientos finalizados. Incluye los de programas
    * finalizados o eliminados: cada entrenamiento conserva su copia de la rutina.
    */
   history(studentId: number): Promise<WorkoutSummary[]> {
@@ -48,7 +51,6 @@ export class Workouts {
       const source = await transaction.activeRoutine(routineId);
       if (!source) throw new WorkoutRoutineNotFoundError();
       assertCanStart(source);
-      // Un abandono no cuenta: la misma rutina se puede volver a intentar en el día.
       if (await transaction.completedOn(routineId, today)) throw new WorkoutConflictError('completed-today');
       return transaction.insert(source, today, this.clock.now());
     });
@@ -59,7 +61,7 @@ export class Workouts {
     return this.write(studentId, workoutId, async (transaction) => {
       const set = await transaction.findSet(setId);
       if (!set) throw new WorkoutSetNotFoundError();
-      await transaction.updateSet(setId, validateSetRecord(set.measurementType, input, set.extra));
+      await transaction.updateSet(setId, validateSetRecord(set.measurementType, input, set.extra), this.clock.now());
     });
   }
 
@@ -68,7 +70,7 @@ export class Workouts {
     return this.write(studentId, workoutId, async (transaction) => {
       const exercise = await transaction.findExercise(workoutExerciseId);
       if (!exercise) throw new WorkoutSetNotFoundError();
-      await transaction.addSet(exercise.id, validateSetRecord(exercise.measurementType, { ...input, status: 'done' }, true));
+      await transaction.addSet(exercise.id, validateSetRecord(exercise.measurementType, { ...input, status: 'done' }, true), this.clock.now());
     });
   }
 
@@ -96,12 +98,25 @@ export class Workouts {
     });
   }
 
+  /** Finalizar exige al menos una serie realizada; sin ninguna, el alumno descarta el entrenamiento. */
   complete(studentId: number, workoutId: number): Promise<Workout> {
-    return this.write(studentId, workoutId, (transaction) => transaction.close('completed', this.clock.now()));
+    return this.write(studentId, workoutId, async (transaction) => {
+      if (!await transaction.hasDoneSets()) throw new WorkoutConflictError('nothing-done');
+      await transaction.complete(this.clock.now());
+    });
   }
 
-  abandon(studentId: number, workoutId: number): Promise<Workout> {
-    return this.write(studentId, workoutId, (transaction) => transaction.close('abandoned', this.clock.now()));
+  /** Descartar borra el entrenamiento: no cuenta en el historial ni en las métricas, y la rutina se puede volver a empezar. */
+  async discard(studentId: number, workoutId: number): Promise<void> {
+    await this.workouts.withWorkout(studentId, workoutId, async (transaction) => {
+      assertInProgress(transaction);
+      await transaction.discard();
+    });
+  }
+
+  /** Cierra los entrenamientos que quedaron abiertos sin querer. */
+  closeIdle(): Promise<number> {
+    return this.workouts.closeIdle(new Date(this.clock.now().getTime() - IDLE_HOURS * 3_600_000));
   }
 
   /** Toda modificación exige que el entrenamiento propio siga en curso, bajo su bloqueo. */

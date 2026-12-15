@@ -34,15 +34,19 @@ export interface WorkoutTransaction {
   readonly status: WorkoutStatus;
   findSet(setId: number): Promise<LockedWorkoutSet | null>;
   findExercise(workoutExerciseId: number): Promise<{ id: number; measurementType: MeasurementType } | null>;
-  updateSet(setId: number, record: WorkoutSetRecord): Promise<void>;
+  /** `recordedAt` es cuándo se registró; una serie que vuelve a pendiente no lo conserva. */
+  updateSet(setId: number, record: WorkoutSetRecord, recordedAt: Date): Promise<void>;
   /** Agrega una serie al final del ejercicio. */
-  addSet(workoutExerciseId: number, record: WorkoutSetRecord): Promise<void>;
+  addSet(workoutExerciseId: number, record: WorkoutSetRecord, recordedAt: Date): Promise<void>;
   /** Quita la serie y renumera las siguientes del mismo ejercicio. */
   removeSet(set: LockedWorkoutSet): Promise<void>;
   setComment(comment: string | null): Promise<void>;
   setExerciseComment(workoutExerciseId: number, comment: string | null): Promise<void>;
-  /** Cierra el entrenamiento: las series pendientes pasan a no realizadas. */
-  close(status: Exclude<WorkoutStatus, 'in_progress'>, endedAt: Date): Promise<void>;
+  hasDoneSets(): Promise<boolean>;
+  /** Finaliza el entrenamiento: las series pendientes pasan a no realizadas. */
+  complete(endedAt: Date): Promise<void>;
+  /** Borra el entrenamiento con sus ejercicios y series: no queda registro. */
+  discard(): Promise<void>;
 }
 
 export abstract class WorkoutRepository {
@@ -57,6 +61,11 @@ export abstract class WorkoutRepository {
   abstract progressSets(studentId: number): Promise<ProgressSet[]>;
   /** US-021: series prescritas de los entrenamientos cerrados de los alumnos entre dos fechas inclusive. */
   abstract complianceSets(studentIds: number[], from: string, to: string): Promise<ComplianceSet[]>;
-  /** US-022: primer inicio de cada alumno por día entre dos fechas inclusive, en cualquier estado. */
+  /**
+   * Cierra los entrenamientos en curso sin actividad desde `idleSince` (última serie registrada o, si no hay, el inicio):
+   * con alguna serie realizada se finalizan a la hora de la última; sin ninguna se descartan. Devuelve cuántos cerró.
+   */
+  abstract closeIdle(idleSince: Date): Promise<number>;
+  /** US-022: primer inicio de cada alumno por día entre dos fechas inclusive, solo de entrenamientos finalizados. */
   abstract attendanceStarts(from: string, to: string): Promise<{ studentId: number; date: string; firstStartedAt: Date }[]>;
 }

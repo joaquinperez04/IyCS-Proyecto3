@@ -64,14 +64,14 @@ export class TypeOrmWorkoutRepository extends WorkoutRepository {
             const [row] = await manager.query('SELECT id, measurement_type AS measurementType FROM workout_exercises WHERE id = ? AND workout_id = ?', [id, workoutId]);
             return row ?? null;
           },
-          updateSet: async (setId, record) => {
-            await manager.query('UPDATE workout_sets SET status = ?, repetitions = ?, duration_seconds = ?, weight_kg = ? WHERE id = ?',
-              [record.status, record.repetitions, record.durationSeconds, record.weightKg, setId]);
+          updateSet: async (setId, record, recordedAt) => {
+            await manager.query('UPDATE workout_sets SET status = ?, repetitions = ?, duration_seconds = ?, weight_kg = ?, recorded_at = ? WHERE id = ?',
+              [record.status, record.repetitions, record.durationSeconds, record.weightKg, record.status === 'pending' ? null : recordedAt, setId]);
           },
-          addSet: async (workoutExerciseId, record) => {
+          addSet: async (workoutExerciseId, record, recordedAt) => {
             const [{ last }] = await manager.query('SELECT COALESCE(MAX(set_number), 0) AS last FROM workout_sets WHERE workout_exercise_id = ?', [workoutExerciseId]);
-            await manager.query('INSERT INTO workout_sets (workout_exercise_id, set_number, status, repetitions, duration_seconds, weight_kg) VALUES (?, ?, ?, ?, ?, ?)',
-              [workoutExerciseId, Number(last) + 1, record.status, record.repetitions, record.durationSeconds, record.weightKg]);
+            await manager.query(`INSERT INTO workout_sets (workout_exercise_id, set_number, status, repetitions, duration_seconds, weight_kg, recorded_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?)`, [workoutExerciseId, Number(last) + 1, record.status, record.repetitions, record.durationSeconds, record.weightKg, recordedAt]);
           },
           removeSet: async (set) => {
             await manager.query('DELETE FROM workout_sets WHERE id = ?', [set.id]);
@@ -83,13 +83,11 @@ export class TypeOrmWorkoutRepository extends WorkoutRepository {
           setExerciseComment: async (workoutExerciseId, comment) => {
             await manager.query('UPDATE workout_exercises SET comment = ? WHERE id = ? AND workout_id = ?', [comment, workoutExerciseId, workoutId]);
           },
-          close: async (status, endedAt) => {
-            await manager.query(`
-              UPDATE workout_sets s JOIN workout_exercises e ON e.id = s.workout_exercise_id
-              SET s.status = 'not_done' WHERE e.workout_id = ? AND s.status = 'pending'
-            `, [workoutId]);
-            await manager.query('UPDATE workouts SET status = ?, ended_at = ? WHERE id = ?', [status, endedAt, workoutId]);
-          },
+          hasDoneSets: async () => (await manager.query(
+            "SELECT 1 FROM workout_exercises e JOIN workout_sets s ON s.workout_exercise_id = e.id WHERE e.workout_id = ? AND s.status = 'done' LIMIT 1",
+            [workoutId])).length > 0,
+          complete: (endedAt) => this.complete(manager, workoutId, endedAt),
+          discard: () => this.discard(manager, workoutId),
         });
       });
     } catch (error: unknown) {
@@ -223,17 +221,67 @@ export class TypeOrmWorkoutRepository extends WorkoutRepository {
     }));
   }
 
+  async closeIdle(idleSince: Date): Promise<number> {
+    // El índice único de la columna generada encuentra los entrenamientos en curso sin recorrer el resto.
+    const candidates: Row[] = await this.db.query(`
+      SELECT w.id FROM workouts w
+      LEFT JOIN workout_exercises e ON e.workout_id = w.id
+      LEFT JOIN workout_sets s ON s.workout_exercise_id = e.id
+      WHERE w.in_progress_student_id IS NOT NULL
+      GROUP BY w.id, w.started_at
+      HAVING COALESCE(MAX(s.recorded_at), w.started_at) < ?
+    `, [idleSince]);
+    let closed = 0, failure: unknown = null;
+    for (const { id } of candidates) {
+      try {
+        closed += await this.db.transaction(async (manager) => {
+          // Bajo el bloqueo se vuelve a comprobar: el alumno pudo registrar o cerrar entretanto.
+          const [workout] = await manager.query("SELECT started_at AS startedAt FROM workouts WHERE id = ? AND status = 'in_progress' FOR UPDATE", [id]);
+          if (!workout) return 0;
+          const [activity] = await manager.query(`
+            SELECT MAX(s.recorded_at) AS lastRecorded, MAX(CASE WHEN s.status = 'done' THEN s.recorded_at END) AS lastDone, SUM(s.status = 'done') AS done
+            FROM workout_exercises e JOIN workout_sets s ON s.workout_exercise_id = e.id WHERE e.workout_id = ?
+          `, [id]);
+          if ((activity.lastRecorded ?? workout.startedAt) >= idleSince) return 0;
+          // La hora de fin es la de la última serie realizada; las registradas antes de guardar la hora usan el inicio.
+          if (Number(activity.done) > 0) await this.complete(manager, id as number, activity.lastDone ?? workout.startedAt);
+          else await this.discard(manager, id as number);
+          return 1;
+        });
+      } catch (error: unknown) {
+        // Un entrenamiento que falla no frena a los demás.
+        failure ??= error;
+      }
+    }
+    if (failure) throw failure;
+    return closed;
+  }
+
   async attendanceStarts(from: string, to: string): Promise<{ studentId: number; date: string; firstStartedAt: Date }[]> {
-    // Iniciar registra la asistencia: cuentan también los entrenamientos en curso o abandonados.
+    // Solo cuentan los entrenamientos finalizados: uno descartado no queda registrado.
     // Solo alumnos: la asistencia de entrenadores sigue pendiente.
     const rows: Row[] = await this.db.query(`
       SELECT w.student_id AS studentId, w.workout_date AS date, MIN(w.started_at) AS firstStartedAt
       FROM workouts w JOIN users u ON u.id = w.student_id AND u.role = 'student'
-      WHERE w.workout_date BETWEEN ? AND ?
+      WHERE w.status = 'completed' AND w.workout_date BETWEEN ? AND ?
       GROUP BY w.student_id, w.workout_date
       ORDER BY w.workout_date, w.student_id
     `, [from, to]);
     return rows.map((row) => ({ studentId: row.studentId as number, date: row.date as string, firstStartedAt: row.firstStartedAt as Date }));
+  }
+
+  private async complete(manager: EntityManager, workoutId: number, endedAt: Date): Promise<void> {
+    await manager.query(`
+      UPDATE workout_sets s JOIN workout_exercises e ON e.id = s.workout_exercise_id
+      SET s.status = 'not_done' WHERE e.workout_id = ? AND s.status = 'pending'
+    `, [workoutId]);
+    await manager.query("UPDATE workouts SET status = 'completed', ended_at = ? WHERE id = ?", [endedAt, workoutId]);
+  }
+
+  private async discard(manager: EntityManager, workoutId: number): Promise<void> {
+    await manager.query('DELETE s FROM workout_sets s JOIN workout_exercises e ON e.id = s.workout_exercise_id WHERE e.workout_id = ?', [workoutId]);
+    await manager.query('DELETE FROM workout_exercises WHERE workout_id = ?', [workoutId]);
+    await manager.query('DELETE FROM workouts WHERE id = ?', [workoutId]);
   }
 
   /**

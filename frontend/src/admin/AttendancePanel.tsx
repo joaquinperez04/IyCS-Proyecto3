@@ -142,8 +142,8 @@ export function AttendancePanel() {
           </table>
         </div>
         <p className="small muted footnote">
-          Cada alumno cuenta una vez por día, en la franja de su primer inicio. Se incluyen entrenamientos en curso,
-          completados y abandonados. La asistencia de entrenadores no se registra todavía.
+          Cada alumno cuenta una vez por día, en la franja de su primer inicio. Solo cuentan los
+          entrenamientos finalizados. La asistencia de entrenadores no se registra todavía.
         </p>
       </>}
   </section>;

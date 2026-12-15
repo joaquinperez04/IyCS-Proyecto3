@@ -67,7 +67,7 @@ test('US-017: HTTP y MySQL calculan el progreso con las series realizadas de ent
     ],
   });
   const second = await workout(student, program, {
-    status: 'abandoned', date: '2026-12-03', startedAt: '2026-12-03T15:00:00.000Z',
+    date: '2026-12-03', startedAt: '2026-12-03T15:00:00.000Z',
     exercises: [{ exerciseId: squat, name: 'Sentadilla', setCount: 2, sets: [{ repetitions: 1, weightKg: 90 }, { status: 'not_done' }] }],
   });
   // En curso y ajeno: no cuentan.

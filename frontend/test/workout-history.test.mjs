@@ -9,7 +9,7 @@ const summary = {
 };
 
 test('US-016: consulta el historial propio sin enviar identidades', async t => {
-  const mock = t.mock.method(globalThis, 'fetch', async () => Response.json([summary, { ...summary, id: 29, status: 'abandoned' }]));
+  const mock = t.mock.method(globalThis, 'fetch', async () => Response.json([summary, { ...summary, id: 29 }]));
   assert.deepEqual((await getWorkoutHistory(t.signal)).map(entry => entry.id), [30, 29]);
   const [url, options] = mock.mock.calls[0].arguments;
   assert.equal(url, 'http://127.0.0.1:3000/users/me/workouts/history');

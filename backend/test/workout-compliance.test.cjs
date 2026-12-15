@@ -25,11 +25,11 @@ test('US-021: agrupa por entrenamiento y ejercicio, y el total pesa cada serie p
   const result = buildCompliance([
     base, { ...base, repetitions: 5 }, { ...base, status: 'not_done', repetitions: null, weightKg: null },
     { ...base, exercisePosition: 2, exerciseName: 'Press', repetitions: 10 },
-    { ...base, workoutId: 2, workoutDate: '2026-12-12', workoutStatus: 'abandoned', status: 'not_done', repetitions: null, weightKg: null },
+    { ...base, workoutId: 2, workoutDate: '2026-12-12', status: 'not_done', repetitions: null, weightKg: null },
   ]);
   // 1 + 0,5 + 0 + 1 + 0 = 2,5 / 5 series.
   assert.equal(result.compliance, 50);
-  assert.deepEqual(result.workouts.map((workout) => [workout.workoutId, workout.status, workout.prescribedSets, workout.compliance]), [[2, 'abandoned', 1, 0], [1, 'completed', 4, 63]]);
+  assert.deepEqual(result.workouts.map((workout) => [workout.workoutId, workout.status, workout.prescribedSets, workout.compliance]), [[2, 'completed', 1, 0], [1, 'completed', 4, 63]]);
   assert.deepEqual(result.workouts[1].exercises, [
     { position: 1, exerciseName: 'Sentadilla', prescribedSets: 3, compliance: 50 },
     { position: 2, exerciseName: 'Press', prescribedSets: 1, compliance: 100 },
@@ -83,7 +83,7 @@ test('US-021: HTTP y MySQL informan el cumplimiento solo al entrenador vinculado
     exercises: [{ ...prescription, sets: [{ repetitions: 10, weightKg: 50 }, { repetitions: 5, weightKg: 50 }, { repetitions: 1, weightKg: 5 }] }],
   });
   const older = await workout(student, program, {
-    status: 'abandoned', routineId: 2, date: addDays(today, -20), startedAt: `${addDays(today, -20)}T15:00:00.000Z`,
+    routineId: 2, date: addDays(today, -20), startedAt: `${addDays(today, -20)}T15:00:00.000Z`,
     exercises: [{ ...prescription, sets: [{ repetitions: 10, weightKg: 50 }, { status: 'not_done' }] }],
   });
   await workout(student, program, { status: 'in_progress', routineId: 3, exercises: [{ ...prescription, sets: [{ status: 'pending' }, { status: 'pending' }] }] });
@@ -97,7 +97,7 @@ test('US-021: HTTP y MySQL informan el cumplimiento solo al entrenador vinculado
   const mine = summary.students.filter((entry) => [student.id, idle.id].includes(entry.studentId))
     .map((entry) => [entry.firstName, entry.compliance, entry.workouts]).sort(([a], [b]) => a.localeCompare(b));
   assert.deepEqual(mine, [['Ana', 75, 1], ['Bruno', null, 0]]);
-  // A 30 días entra el abandonado: (1 + 0,5 + 1 + 0) / 4.
+  // A 30 días entra el de hace 20 días: (1 + 0,5 + 1 + 0) / 4.
   summary = await (await call('me/compliance', trainer.cookie)).json();
   assert.equal(summary.period.days, 30);
   assert.deepEqual(summary.students.find((entry) => entry.studentId === student.id).compliance, 63);
@@ -105,7 +105,7 @@ test('US-021: HTTP y MySQL informan el cumplimiento solo al entrenador vinculado
   response = await call(`students/${student.id}/workouts/compliance?days=30`, trainer.cookie);
   assert.equal(response.status, 200);
   const detail = await response.json();
-  assert.deepEqual(detail.workouts.map((entry) => [entry.workoutId, entry.status, entry.prescribedSets, entry.compliance]), [[recent, 'completed', 2, 75], [older, 'abandoned', 2, 50]]);
+  assert.deepEqual(detail.workouts.map((entry) => [entry.workoutId, entry.status, entry.prescribedSets, entry.compliance]), [[recent, 'completed', 2, 75], [older, 'completed', 2, 50]]);
   assert.deepEqual(detail.workouts[0].exercises, [{ position: 1, exerciseName: 'Sentadilla', prescribedSets: 2, compliance: 75 }]);
 
   // Período inválido, entrenador no vinculado, otros roles y sin sesión.

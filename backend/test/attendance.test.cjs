@@ -64,10 +64,11 @@ test('US-022: HTTP y MySQL cuentan alumno y día una sola vez, solo para el admi
   const sets = [{ exerciseId: squat, setCount: 1, sets: [{ repetitions: 5 }] }];
   // 2001-01-01 es lunes. Ana inicia dos veces el lunes: cuenta una asistencia, en la franja del primer inicio (09:30 local).
   await workout(ana, anaPlan.program, { date: '2001-01-01', startedAt: '2001-01-01T12:30:00.000Z', exercises: sets });
-  await workout(ana, anaPlan.program, { status: 'abandoned', routineId: 2, date: '2001-01-01', startedAt: '2001-01-01T21:00:00.000Z', exercises: sets });
-  // Bruno: lunes 19:00 local y, la semana siguiente, un entrenamiento en curso (iniciar ya registra la asistencia).
+  await workout(ana, anaPlan.program, { routineId: 2, date: '2001-01-01', startedAt: '2001-01-01T21:00:00.000Z', exercises: sets });
+  // Bruno: lunes 19:00 local y el miércoles siguiente. Solo cuentan los finalizados: el del jueves sigue en curso.
   await workout(bruno, brunoPlan.program, { date: '2001-01-01', startedAt: '2001-01-01T22:00:00.000Z', exercises: sets });
-  await workout(bruno, brunoPlan.program, { status: 'in_progress', routineId: 2, date: '2001-01-10', startedAt: '2001-01-10T10:00:00.000Z', exercises: sets });
+  await workout(bruno, brunoPlan.program, { routineId: 2, date: '2001-01-10', startedAt: '2001-01-10T10:00:00.000Z', exercises: sets });
+  await workout(bruno, brunoPlan.program, { status: 'in_progress', routineId: 3, date: '2001-01-11', startedAt: '2001-01-11T10:00:00.000Z', exercises: sets });
 
   let response = await call('attendance?from=2001-01-01&to=2001-01-14', admin.cookie);
   assert.equal(response.status, 200); assert.equal(response.headers.get('cache-control'), 'no-store');
@@ -76,6 +77,7 @@ test('US-022: HTTP y MySQL cuentan alumno y día una sola vez, solo para el admi
   assert.deepEqual(report.weeks.map((week) => [week.from, week.to, week.attendances, week.students]), [['2001-01-01', '2001-01-07', 2, 2], ['2001-01-08', '2001-01-14', 1, 1]]);
   assert.deepEqual(report.weekdays[0], { weekday: 1, attendances: 2, slots: [0, 0, 1, 0, 0, 1, 0] });
   assert.deepEqual(report.weekdays[2], { weekday: 3, attendances: 1, slots: [0, 1, 0, 0, 0, 0, 0] });
+  assert.equal(report.weekdays[3].attendances, 0);
 
   // Período sin asistencias: el reporte vuelve vacío para que la interfaz lo informe.
   const empty = await (await call('attendance?from=2001-02-05&to=2001-02-11', admin.cookie)).json();

@@ -2,7 +2,7 @@ import { isRecordWithKeys } from '../validation.ts';
 import { formatDuration, formatRestTime, parseRestTime, type MeasurementType } from '../plans/routine-exercises.ts';
 
 /** US-015: registro de la ejecución de una rutina. */
-export type WorkoutStatus = 'in_progress' | 'completed' | 'abandoned';
+export type WorkoutStatus = 'in_progress' | 'completed';
 export type WorkoutSetStatus = 'pending' | 'done' | 'not_done';
 
 export interface WorkoutSet {
@@ -80,7 +80,7 @@ export interface SetResult {
 
 export type SetResultErrors = Partial<Record<'amount' | 'weightKg', string>>;
 
-export const workoutStatusLabel: Record<WorkoutStatus, string> = { in_progress: 'En curso', completed: 'Completado', abandoned: 'Abandonado' };
+export const workoutStatusLabel: Record<WorkoutStatus, string> = { in_progress: 'En curso', completed: 'Finalizado' };
 export const setStatusLabel: Record<WorkoutSetStatus, string> = { pending: 'Pendiente', done: 'Realizada', not_done: 'No realizada' };
 export const MAX_COMMENT_LENGTH = 2000;
 
@@ -99,10 +99,11 @@ export class WorkoutError extends Error {
 const conflictMessages: Record<string, string> = {
   'no-trainer': 'Necesitás un entrenador vinculado para registrar entrenamientos.',
   'routine-not-ready': 'Tu entrenador todavía no dejó lista esta rutina.',
-  'in-progress': 'Ya tenés un entrenamiento en curso. Retomalo o abandonalo antes de empezar otro.',
+  'in-progress': 'Ya tenés un entrenamiento en curso. Retomalo o descartalo antes de empezar otro.',
   'completed-today': 'Ya completaste esta rutina hoy.',
   'not-in-progress': 'El entrenamiento ya terminó: es de solo lectura.',
   'not-extra': 'Solo se pueden quitar las series adicionales.',
+  'nothing-done': 'Para finalizar registrá al menos una serie realizada; si no, descartá el entrenamiento.',
 };
 
 const isId = (value: unknown): value is number =>
@@ -176,7 +177,7 @@ export function isWorkout(value: unknown): value is Workout {
 
   return isId(value.id) && isId(value.programId) && isId(value.routineId) &&
     typeof value.routineName === 'string' && (value.routineDescription === null || typeof value.routineDescription === 'string') &&
-    isCount(value.routinePosition) && (inProgress || value.status === 'completed' || value.status === 'abandoned') &&
+    isCount(value.routinePosition) && (inProgress || value.status === 'completed') &&
     isDate(value.workoutDate) && isInstant(value.startedAt) &&
     // Mientras está en curso no tiene cierre ni duración; después, siempre los tiene.
     (inProgress
@@ -196,7 +197,7 @@ export function isWorkoutSummary(value: unknown): value is WorkoutSummary {
     'durationSeconds', 'doneSets', 'prescribedSets', 'extraSets',
   ]) &&
     isId(value.id) && isId(value.programId) && isId(value.routineId) && typeof value.routineName === 'string' &&
-    isCount(value.routinePosition) && (value.status === 'completed' || value.status === 'abandoned') &&
+    isCount(value.routinePosition) && value.status === 'completed' &&
     isDate(value.workoutDate) && isInstant(value.startedAt) && isInstant(value.endedAt) && isTotal(value.durationSeconds) &&
     isTotal(value.doneSets) && isTotal(value.prescribedSets) && isTotal(value.extraSets) && value.doneSets <= value.prescribedSets;
 }
@@ -259,6 +260,10 @@ export async function request(path: string, signal: AbortSignal, method = 'GET',
 
   if (response.status !== expectedStatus) {
     invalid();
+  }
+
+  if (response.status === 204) {
+    return null;
   }
 
   return response.json().catch(() => invalid());
@@ -365,15 +370,21 @@ export async function saveExerciseComment(workoutId: number, workoutExerciseId: 
   return workoutFrom(request(`/${workoutId}/exercises/${workoutExerciseId}/comment`, signal, 'PUT', 200, { comment: comment.trim() || null }), workoutId);
 }
 
-export async function closeWorkout(workoutId: number, action: 'complete' | 'abandon', signal: AbortSignal): Promise<Workout> {
+export async function completeWorkout(workoutId: number, signal: AbortSignal): Promise<Workout> {
   checkId(workoutId);
-  const workout = await workoutFrom(request(`/${workoutId}/${action}`, signal, 'POST', 200), workoutId);
+  const workout = await workoutFrom(request(`/${workoutId}/complete`, signal, 'POST', 200), workoutId);
 
-  if (workout.status !== (action === 'complete' ? 'completed' : 'abandoned')) {
+  if (workout.status !== 'completed') {
     invalid();
   }
 
   return workout;
+}
+
+/** Descartar borra el entrenamiento: no queda nada registrado. */
+export async function discardWorkout(workoutId: number, signal: AbortSignal): Promise<void> {
+  checkId(workoutId);
+  await request(`/${workoutId}`, signal, 'DELETE', 204);
 }
 
 /** Interpreta lo que el alumno escribió: repeticiones enteras o duración en minutos:segundos, y peso opcional. */
