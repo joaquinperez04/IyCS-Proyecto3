@@ -2,14 +2,6 @@
 
 Lista de trabajo pendiente. Cada punto se borra al resolverlo; si al resolverlo se toma una decisión técnica, se anota en [decisiones-tecnicas.md](decisiones-tecnicas.md).
 
-## Récords personales (PR)
-
-- **Definición:** el PR de un ejercicio es el peso máximo levantado, sin importar las repeticiones. Se calcula de la historia de series; no hace falta guardar nada nuevo.
-- **Dónde mostrarlo** (a futuro):
-  - en «Progreso», el PR de cada ejercicio;
-  - en «Mis entrenamientos», qué entrenamientos tuvieron un PR (conviene ordenar antes el frontend);
-  - en el reporte al finalizar, si se hizo un PR.
-
 ## Correcciones al informe
 
 - **US-014**, criterio «Consultar planificación anterior»: «Given: el alumno tiene programas finalizados. When: consulta su historial de planificación. Then: el sistema permite visualizar la información de esos programas sin modificarlos.»

@@ -182,6 +182,11 @@ Se implementó lo mínimo indicado entre paréntesis; conviene confirmarlo:
 - **Músculo, equipamiento e instrucciones:** cada ejercicio del entrenamiento incluye `target`, `equipment` e `instructions`, leídos del catálogo al consultar. «Cómo se hace» (menú ⋮ del ejercicio, también en solo lectura) muestra las instrucciones en un diálogo; el dataset no trae imágenes.
 - **Retomar desde la navegación:** con un entrenamiento en curso aparece un botón circular en el centro de la barra inferior (flotante) y «Retomar entrenamiento» en la lateral. La navegación consulta `me/workouts/today` al cambiar de pantalla.
 
+### Récords personales (PR)
+
+- **Regla:** hay PR en un ejercicio cuando un entrenamiento finalizado supera el mayor peso de todos los finalizados anteriores (orden por inicio). Las repeticiones no importan, igualar no cuenta y la primera vez que se hace un ejercicio tampoco. Se calcula de las series guardadas; no hay columnas nuevas.
+- **Dónde se ve:** en «Progreso» el peso máximo pasa a llamarse PR; cada ejercicio del entrenamiento trae `previousBestWeightKg` (subconsulta en `find`), y la pantalla muestra «PR 80 kg» en el plan y una insignia en cada serie realizada que lo supera; el reporte cuenta los PR y muestra el nuevo peso; el historial trae `personalRecords` por entrenamiento, calculado con `personalRecordCounts` sobre las mismas series que usa el progreso.
+
 ### Catálogo en castellano (migración 018)
 
 - Grupo muscular, músculo principal y equipamiento del dataset se tradujeron con una tabla fija (`EXERCISE_DETAIL_TRANSLATIONS`). La migración solo cambia los valores que siguen en inglés en los ejercicios del dataset, así no pisa ediciones del administrador. `data/exercises.json` tiene los mismos valores, así una instalación nueva ya sale traducida. Los nombres siguen en inglés.

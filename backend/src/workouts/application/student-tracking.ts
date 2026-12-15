@@ -2,6 +2,7 @@ import { TrainerRequestRepository } from '../../users/domain/trainer-request.rep
 import { WorkoutRepository } from '../domain/workout.repository.js';
 import { WorkoutNotFoundError, type Workout, type WorkoutSummary } from '../domain/workout.js';
 import { buildProgress, type ExerciseProgress } from '../domain/workout-progress.js';
+import { historyWithRecords } from './workouts.js';
 
 /** El entrenador no está vinculado al alumno consultado. */
 export class TrackingAccessError extends Error {
@@ -23,7 +24,7 @@ export class StudentTracking {
 
   async history(trainerId: number, studentId: number): Promise<WorkoutSummary[]> {
     await this.authorize(trainerId, studentId);
-    return this.workouts.history(studentId);
+    return historyWithRecords(this.workouts, studentId);
   }
 
   /** Solo entrenamientos cerrados: el que está en curso es del alumno hasta que lo termine. */

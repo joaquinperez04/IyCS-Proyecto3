@@ -7,12 +7,12 @@ import {
 
 const set = (id, setNumber, values = {}) => ({ id, setNumber, extra: false, status: 'pending', repetitions: null, durationSeconds: null, weightKg: null, ...values });
 const squat = {
-  id: 40, position: 1, exerciseId: 6, exerciseName: 'Sentadilla', target: 'quads', equipment: 'barbell', instructions: 'Bajar con la espalda recta.', measurementType: 'repetitions', setCount: 2,
+  id: 40, position: 1, exerciseId: 6, exerciseName: 'Sentadilla', target: 'quads', equipment: 'barbell', instructions: 'Bajar con la espalda recta.', previousBestWeightKg: 60, measurementType: 'repetitions', setCount: 2,
   recommendedRepetitions: 8, recommendedDurationSeconds: null, recommendedWeightKg: 60.5, restSeconds: 90, recommendedRir: 2, comment: null,
   sets: [set(1, 1, { status: 'done', repetitions: 10, weightKg: 62.5 }), set(2, 2)],
 };
 const plank = {
-  id: 41, position: 2, exerciseId: 7, exerciseName: 'Plancha', target: '', equipment: '', instructions: '', measurementType: 'duration', setCount: 1,
+  id: 41, position: 2, exerciseId: 7, exerciseName: 'Plancha', target: '', equipment: '', instructions: '', previousBestWeightKg: null, measurementType: 'duration', setCount: 1,
   recommendedRepetitions: null, recommendedDurationSeconds: 45, recommendedWeightKg: null, restSeconds: null, recommendedRir: null, comment: 'Me costó',
   sets: [set(3, 1, { status: 'not_done' })],
 };
@@ -162,12 +162,13 @@ test('reporte al finalizar: duración, volumen, series y resultado por ejercicio
   assert.deepEqual(workoutReport(finished), {
     minutes: 60, volumeKg: 1105, doneSets: 4, totalSets: 5,
     exercises: [
-      { id: 40, name: 'Sentadilla', sets: ['62,5 kg × 10', '60 kg × 8', '6 rep.'] },
-      { id: 41, name: 'Plancha', sets: ['10 kg × 50 s'] },
+      // PR: 62,5 supera los 60 anteriores (60 los iguala). La plancha no tenía marca previa: la primera vez no cuenta.
+      { id: 40, name: 'Sentadilla', sets: ['62,5 kg × 10', '60 kg × 8', '6 rep.'], record: 62.5 },
+      { id: 41, name: 'Plancha', sets: ['10 kg × 50 s'], record: null },
     ],
   });
   assert.deepEqual(workoutReport({ ...finished, durationSeconds: 20, exercises: [{ ...plank, sets: [set(3, 1, { status: 'not_done' })] }] }),
-    { minutes: 0, volumeKg: 0, doneSets: 0, totalSets: 1, exercises: [{ id: 41, name: 'Plancha', sets: [] }] });
+    { minutes: 0, volumeKg: 0, doneSets: 0, totalSets: 1, exercises: [{ id: 41, name: 'Plancha', sets: [], record: null }] });
 });
 
 test('US-015: los botones − y + suben el peso de a 2,5 kg, las repeticiones de a 1 y el tiempo de a 5 segundos', () => {
@@ -183,4 +184,5 @@ test('US-015: los botones − y + suben el peso de a 2,5 kg, las repeticiones de
   // Faltan el músculo o el equipamiento: la respuesta no es válida.
   assert.equal(isWorkout({ ...workout, exercises: [{ ...squat, target: undefined }, plank] }), false);
   assert.equal(isWorkout({ ...workout, exercises: [{ ...squat, instructions: null }, plank] }), false);
+  assert.equal(isWorkout({ ...workout, exercises: [{ ...squat, previousBestWeightKg: -1 }, plank] }), false);
 });

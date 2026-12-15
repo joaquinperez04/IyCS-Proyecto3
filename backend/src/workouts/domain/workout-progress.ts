@@ -54,6 +54,30 @@ export function estimateOneRepMax(repetitions: number | null, weightKg: number |
 }
 
 /**
+ * PR (récord personal): en un ejercicio, superar el mayor peso de todos los entrenamientos anteriores; las repeticiones
+ * no importan y la primera vez que se hace un ejercicio no cuenta. Devuelve cuántos PR hubo en cada entrenamiento.
+ */
+export function personalRecordCounts(sets: ProgressSet[]): Map<number, number> {
+  const ordered = [...sets].sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.workoutId - b.workoutId);
+  // Mayor peso de cada ejercicio por entrenamiento, en orden cronológico.
+  const sessions = new Map<string, { workoutId: number; exerciseId: number; maxWeightKg: number }>();
+  for (const set of ordered) {
+    if (!set.weightKg || set.weightKg <= 0) continue;
+    const key = set.workoutId + '/' + set.exerciseId;
+    const session = sessions.get(key) ?? { workoutId: set.workoutId, exerciseId: set.exerciseId, maxWeightKg: 0 };
+    session.maxWeightKg = Math.max(session.maxWeightKg, set.weightKg);
+    sessions.set(key, session);
+  }
+  const bests = new Map<number, number>(), counts = new Map<number, number>();
+  for (const { workoutId, exerciseId, maxWeightKg } of sessions.values()) {
+    const previous = bests.get(exerciseId);
+    if (previous !== undefined && maxWeightKg > previous) counts.set(workoutId, (counts.get(workoutId) ?? 0) + 1);
+    bests.set(exerciseId, Math.max(previous ?? 0, maxWeightKg));
+  }
+  return counts;
+}
+
+/**
  * Agrupa las series realizadas por ejercicio del catálogo y, dentro de cada uno, por entrenamiento.
  * Los ejercicios se ordenan por nombre y los entrenamientos del más antiguo al más reciente. El nombre
  * y el tipo de medida son los del entrenamiento más reciente.
