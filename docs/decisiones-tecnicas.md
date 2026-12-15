@@ -187,6 +187,16 @@ Se implementó lo mínimo indicado entre paréntesis; conviene confirmarlo:
 - **Interfaz:** en la ficha del alumno, debajo de la cabecera, «Entrenamientos realizados» (`#workouts/:studentId[/:workoutId]`) y «Progreso» (`#progress/:studentId[/:exerciseId]`). Se reutilizan `WorkoutHistoryPanel`, `ProgressPanel` y `WorkoutPanel`, que ahora recibe de dónde cargar el entrenamiento. El cliente del entrenador (`student-tracking.ts`) tiene sus propios mensajes de error.
 - **Ajustes al historial (US-016):** el detalle muestra la fecha del entrenamiento y el listado usa el singular «1 adicional».
 
+## Cumplimiento de los alumnos (etapa 7, US-021)
+
+- **Sin cambios de esquema.** Se calcula al consultar con las series prescritas (`set_number <= set_count`) de los entrenamientos cerrados (completados y abandonados). Las adicionales no entran.
+- **Cumplimiento de una serie (0 a 1):** una serie `not_done` (o que quedó `pending`) vale 0. Una realizada vale la menor proporción alcanzada entre lo indicado: repeticiones o duración y, si hay peso indicado, peso. Cada proporción tiene tope 1, así que superar lo indicado no compensa otra serie. Si el ejercicio no tiene nada medible indicado, una serie realizada vale 1.
+- **Agregación:** el porcentaje de un ejercicio, de un entrenamiento y del período es el promedio de sus series prescritas (cada serie pesa lo mismo), redondeado a entero. Un alumno sin entrenamientos en el período no tiene porcentaje (`null`); no se toma como 0 %.
+- **Período:** últimos 7, 30 o 90 días hasta hoy inclusive (`Clock`), por `workout_date`. Por defecto 30. Otro valor responde 400.
+- **Dónde vive la lógica:** función pura del dominio (`workout-compliance.ts`). El caso de uso `TrainerCompliance` arma el período y verifica el vínculo: el listado usa `findAssignedByTrainer` y el detalle, `findAssignment` (403 sin vínculo).
+- **API (entrenador):** `GET users/me/compliance?days=` (todos sus alumnos) y `GET users/students/:studentId/workouts/compliance?days=` (detalle por entrenamiento y ejercicio).
+- **Interfaz:** «Cumplimiento» en el inicio del entrenador (`#compliance`). Ordena primero a quien necesita atención: sin entrenamientos y luego de menor a mayor porcentaje. El detalle (`#compliance/:studentId`, también desde la ficha del alumno) lista cada entrenamiento con el porcentaje por ejercicio y abre el entrenamiento. El período elegido se recuerda en `sessionStorage`.
+
 ## Detalles definidos a criterio técnico (punto H)
 
 Los marcados como pendientes se aplicarán en la etapa correspondiente.

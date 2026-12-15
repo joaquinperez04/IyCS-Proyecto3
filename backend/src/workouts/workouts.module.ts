@@ -9,15 +9,16 @@ import { StudentPlanning } from '../plans/application/student-planning.js';
 import { TrainerRequestRepository } from '../users/domain/trainer-request.repository.js';
 import { Clock } from '../shared/clock.js';
 import { StudentTracking } from './application/student-tracking.js';
+import { TrainerCompliance } from './application/trainer-compliance.js';
 import { Workouts } from './application/workouts.js';
 import { WorkoutRepository } from './domain/workout.repository.js';
 import { TypeOrmWorkoutRepository } from './infrastructure/typeorm-workout.repository.js';
-import { StudentWorkoutsController } from './presentation/student-workouts.controller.js';
+import { ComplianceController, StudentWorkoutsController } from './presentation/student-workouts.controller.js';
 import { WorkoutsController } from './presentation/workouts.controller.js';
 
 @Module({
   imports: [ConfigModule, UsersModule, PlansModule, ClockModule],
-  controllers: [WorkoutsController, StudentWorkoutsController],
+  controllers: [WorkoutsController, StudentWorkoutsController, ComplianceController],
   providers: [
     { provide: WorkoutRepository, inject: [DataSource], useFactory: (db: DataSource) => new TypeOrmWorkoutRepository(db) },
     {
@@ -28,12 +29,16 @@ import { WorkoutsController } from './presentation/workouts.controller.js';
       provide: StudentTracking, inject: [WorkoutRepository, TrainerRequestRepository],
       useFactory: (workouts: WorkoutRepository, assignments: TrainerRequestRepository) => new StudentTracking(workouts, assignments),
     },
+    {
+      provide: TrainerCompliance, inject: [WorkoutRepository, TrainerRequestRepository, Clock],
+      useFactory: (workouts: WorkoutRepository, assignments: TrainerRequestRepository, clock: Clock) => new TrainerCompliance(workouts, assignments, clock),
+    },
   ],
 })
 export class WorkoutsModule implements NestModule {
   constructor(private readonly config: ConfigService, private readonly dataSource: DataSource) {}
 
   configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(createSessionMiddleware(this.config, this.dataSource)).forRoutes(WorkoutsController, StudentWorkoutsController);
+    consumer.apply(createSessionMiddleware(this.config, this.dataSource)).forRoutes(WorkoutsController, StudentWorkoutsController, ComplianceController);
   }
 }

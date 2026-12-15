@@ -11,19 +11,23 @@ export class StudentTrackingError extends Error {
   }
 }
 
-const isId = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 && value <= 4294967295;
+export const isId = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 && value <= 4294967295;
 
-function invalid(): never {
+export function invalid(): never {
   throw new StudentTrackingError('No se pudo confirmar el resultado: la respuesta del servidor no es válida.');
 }
 
 /** Consulta de solo lectura del seguimiento de un alumno vinculado. Los mensajes son propios, nunca los del servidor. */
 export async function trackingRequest(studentId: number, path: string, signal: AbortSignal): Promise<unknown> {
   if (!isId(studentId)) throw new StudentTrackingError('Seleccioná un alumno válido.');
+  return getJson(`students/${studentId}/${path}`, signal);
+}
+
+export async function getJson(path: string, signal: AbortSignal): Promise<unknown> {
   let response: Response;
 
   try {
-    response = await fetch(`http://127.0.0.1:3000/users/students/${studentId}/${path}`, {
+    response = await fetch(`http://127.0.0.1:3000/users/${path}`, {
       method: 'GET',
       credentials: 'include',
       signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),

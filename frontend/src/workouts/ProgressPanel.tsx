@@ -126,7 +126,7 @@ export function ProgressPanel({ title, context, exerciseId, load, onOpen, onBack
             </tbody>
           </table>
         </div>
-        <p className="small muted">El 1RM se estima con la fórmula de Epley a partir de cada serie con peso; el volumen es repeticiones × peso.</p>
+        <p className="small muted footnote">El 1RM se estima con la fórmula de Epley a partir de cada serie con peso; el volumen es repeticiones × peso.</p>
       </>}
   </section>;
 }

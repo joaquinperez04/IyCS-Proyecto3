@@ -10,6 +10,7 @@ import { WorkoutHistoryPanel } from '../workouts/WorkoutHistoryPanel.tsx';
 import { WorkoutPanel } from '../workouts/WorkoutPanel.tsx';
 import { ProgressPanel } from '../workouts/ProgressPanel.tsx';
 import { getStudentProgress, getStudentWorkout, getStudentWorkouts } from '../trainers/student-tracking.ts';
+import { CompliancePanel } from '../trainers/CompliancePanel.tsx';
 
 export function StudentPlansPanel({ student, route, onNavigate, onBusyChange, headerAction }: {
   student: AssignedStudent;
@@ -228,6 +229,17 @@ export function StudentPlansPanel({ student, route, onNavigate, onBusyChange, he
     />;
   }
 
+  if (route.screen === 'compliance') {
+    return <CompliancePanel
+      studentId={student.id}
+      studentName={studentName}
+      onOpenStudent={() => undefined}
+      onOpenWorkout={workoutId => onNavigate({ screen: 'workouts', studentId: student.id, workoutId })}
+      onBack={() => onNavigate({ screen: 'compliance' })}
+      backLabel="Cumplimiento"
+    />;
+  }
+
   // El historial no depende del plan actual: incluye programas de planes eliminados.
   if (route.screen === 'history') {
     return <ProgramHistoryPanel
@@ -269,6 +281,7 @@ export function StudentPlansPanel({ student, route, onNavigate, onBusyChange, he
           <nav aria-label="Seguimiento del alumno" className="tracking-links">
             <button type="button" className="secondary" onClick={() => onNavigate({ screen: 'workouts', studentId: student.id })}>Entrenamientos realizados</button>
             <button type="button" className="secondary" onClick={() => onNavigate({ screen: 'progress', studentId: student.id })}>Progreso</button>
+            <button type="button" className="secondary" onClick={() => onNavigate({ screen: 'compliance', studentId: student.id })}>Cumplimiento</button>
           </nav>}
       </>}
     {loading && plans === null && <p role="status" className="notice muted">Consultando plan…</p>}

@@ -5,6 +5,7 @@ import {
   type WorkoutSetStatus, type WorkoutSourceExercise, type WorkoutSourceRoutine, type WorkoutStatus, type WorkoutSummary,
 } from '../domain/workout.js';
 import type { ProgressSet } from '../domain/workout-progress.js';
+import type { ComplianceSet } from '../domain/workout-compliance.js';
 import { WorkoutRepository, type WorkoutStartTransaction, type WorkoutsToday, type WorkoutTransaction } from '../domain/workout.repository.js';
 
 const decimal = (value: string | number | null) => value === null ? null : Number(value);
@@ -188,6 +189,32 @@ export class TypeOrmWorkoutRepository extends WorkoutRepository {
       workoutId: row.workoutId as number, workoutDate: row.workoutDate as string, startedAt: (row.startedAt as Date).toISOString(),
       exerciseId: row.exerciseId as number, exerciseName: row.exerciseName as string, measurementType: row.measurementType as MeasurementType,
       repetitions: row.repetitions as number | null, durationSeconds: row.durationSeconds as number | null,
+      weightKg: decimal(row.weightKg as string | null),
+    }));
+  }
+
+  async complianceSets(studentIds: number[], from: string, to: string): Promise<ComplianceSet[]> {
+    if (!studentIds.length) return [];
+    // Solo las series prescritas: las adicionales no entran en el cumplimiento.
+    const rows: Row[] = await this.db.query(`
+      SELECT w.student_id AS studentId, w.id AS workoutId, w.workout_date AS workoutDate, w.routine_name AS routineName, w.status AS workoutStatus,
+             e.position AS exercisePosition, e.exercise_name AS exerciseName, e.measurement_type AS measurementType,
+             e.recommended_repetitions AS recommendedRepetitions, e.recommended_duration_seconds AS recommendedDurationSeconds,
+             e.recommended_weight_kg AS recommendedWeightKg,
+             s.status, s.repetitions, s.duration_seconds AS durationSeconds, s.weight_kg AS weightKg
+      FROM workouts w
+      JOIN workout_exercises e ON e.workout_id = w.id
+      JOIN workout_sets s ON s.workout_exercise_id = e.id AND s.set_number <= e.set_count
+      WHERE w.student_id IN (?) AND w.status <> 'in_progress' AND w.workout_date BETWEEN ? AND ?
+      ORDER BY w.workout_date, w.id, e.position, s.set_number
+    `, [studentIds, from, to]);
+    return rows.map((row) => ({
+      studentId: row.studentId as number, workoutId: row.workoutId as number, workoutDate: row.workoutDate as string,
+      routineName: row.routineName as string, workoutStatus: row.workoutStatus as ComplianceSet['workoutStatus'],
+      exercisePosition: row.exercisePosition as number, exerciseName: row.exerciseName as string, measurementType: row.measurementType as MeasurementType,
+      recommendedRepetitions: row.recommendedRepetitions as number | null, recommendedDurationSeconds: row.recommendedDurationSeconds as number | null,
+      recommendedWeightKg: decimal(row.recommendedWeightKg as string | null),
+      status: row.status as WorkoutSetStatus, repetitions: row.repetitions as number | null, durationSeconds: row.durationSeconds as number | null,
       weightKg: decimal(row.weightKg as string | null),
     }));
   }

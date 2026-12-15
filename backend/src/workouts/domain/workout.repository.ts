@@ -1,6 +1,7 @@
 import type { MeasurementType } from '../../plans/domain/routine-exercise.js';
 import type { Workout, WorkoutSetRecord, WorkoutSourceRoutine, WorkoutStatus, WorkoutSummary } from './workout.js';
 import type { ProgressSet } from './workout-progress.js';
+import type { ComplianceSet } from './workout-compliance.js';
 
 export interface WorkoutsToday {
   /** El entrenamiento en curso, aunque se haya iniciado otro día: el alumno debe poder retomarlo. */
@@ -53,4 +54,6 @@ export abstract class WorkoutRepository {
   abstract history(studentId: number): Promise<WorkoutSummary[]>;
   /** US-017: series realizadas de los entrenamientos cerrados del alumno. */
   abstract progressSets(studentId: number): Promise<ProgressSet[]>;
+  /** US-021: series prescritas de los entrenamientos cerrados de los alumnos entre dos fechas inclusive. */
+  abstract complianceSets(studentIds: number[], from: string, to: string): Promise<ComplianceSet[]>;
 }

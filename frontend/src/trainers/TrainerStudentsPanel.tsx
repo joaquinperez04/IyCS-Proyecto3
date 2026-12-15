@@ -3,6 +3,7 @@ import { getAssignedStudents, type AssignedStudent } from './assigned-students.t
 import { TrainerRequestsPanel } from './TrainerRequestsPanel.tsx';
 import { StudentPlansPanel } from '../plans/StudentPlansPanel.tsx';
 import { EndStudentAssignment } from './EndStudentAssignment.tsx';
+import { CompliancePanel } from './CompliancePanel.tsx';
 import type { TrainerRoute, NavigateTrainer } from './trainer-navigation.ts';
 import { Icon } from '../ui/Icon.tsx';
 
@@ -82,6 +83,16 @@ export function TrainerStudentsPanel({ route, onNavigate, onBusyChange }: {
         : <p role="alert" className="notice text-danger">{error || 'Este alumno no está disponible entre tus alumnos vinculados.'}</p>}
       {error && <button className="secondary" onClick={accepted}>Reintentar</button>}
     </>;
+  }
+
+  // US-021: cumplimiento de todos los alumnos vinculados. El detalle de uno se muestra en su ficha.
+  if (route.screen === 'compliance') {
+    return <CompliancePanel
+      onOpenStudent={studentId => onNavigate({ screen: 'compliance', studentId })}
+      onOpenWorkout={() => undefined}
+      onBack={() => onNavigate({ screen: 'home' })}
+      backLabel="Inicio"
+    />;
   }
 
   return <section>

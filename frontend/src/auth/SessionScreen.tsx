@@ -353,6 +353,13 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
                   </span>
                   <Icon name="chevron" />
                 </button>
+                <button className="routine-row" onClick={() => navigate({ screen: 'compliance' })}>
+                  <span className="row-copy">
+                    <span className="row-title">Cumplimiento</span>
+                    <span className="row-meta">Lo realizado frente a lo prescrito</span>
+                  </span>
+                  <Icon name="chevron" />
+                </button>
               </div>
             </>
             :

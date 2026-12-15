@@ -1,7 +1,7 @@
 import type { Exercise } from '../plans/routine-exercises.ts';
 
 export type TrainerScreen = 'home' | 'settings' | 'students' | 'requests' | 'student' | 'plan-form' | 'delete-plan' | 'history' | 'program' | 'program-form' |
-  'renew-program' | 'delete-program' | 'routine' | 'routine-form' | 'catalog' | 'exercise' | 'workouts' | 'progress';
+  'renew-program' | 'delete-program' | 'routine' | 'routine-form' | 'catalog' | 'exercise' | 'workouts' | 'progress' | 'compliance';
 export interface TrainerRoute { screen: TrainerScreen; studentId?: number; programId?: number; routineId?: number; entryId?: number; exerciseId?: number; workoutId?: number }
 export type NavigateTrainer = (route: TrainerRoute, exercise?: Exercise) => void;
 
@@ -32,6 +32,8 @@ export function parseTrainerRoute(hash: string): TrainerRoute {
   if (screen === 'progress' && studentId && routine === undefined && (program === undefined || programId)) {
     return { screen, studentId, ...(programId ? { exerciseId: programId } : {}) };
   }
+  // US-021: cumplimiento de todos los alumnos o de uno.
+  if (screen === 'compliance' && program === undefined && (student === undefined || studentId)) return { screen, ...(studentId ? { studentId } : {}) };
   return { screen: 'students' };
 }
 
