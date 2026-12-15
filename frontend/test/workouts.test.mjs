@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   addExtraSet, closeWorkout, formatElapsed, getWorkout, getWorkoutsToday, isWorkout, parseSetResult, recordWorkoutSet, removeExtraSet,
-  saveExerciseComment, saveWorkoutComment, setResultDraft, setResultSummary, startWorkout, workoutProgress,
+  saveExerciseComment, saveWorkoutComment, setResultDraft, setResultSummary, startWorkout, workoutProgress, workoutReport,
 } from '../src/workouts/workouts.ts';
 
 const set = (id, setNumber, values = {}) => ({ id, setNumber, extra: false, status: 'pending', repetitions: null, durationSeconds: null, weightKg: null, ...values });
@@ -145,4 +145,23 @@ test('US-015: propone lo recomendado o lo ya registrado y resume el avance sobre
   assert.equal(formatElapsed(65), '1:05');
   assert.equal(formatElapsed(3725), '1:02:05');
   assert.equal(formatElapsed(-3), '0:00');
+});
+
+test('reporte al finalizar: duración, volumen, series y resultado por ejercicio', () => {
+  const finished = {
+    ...completed, durationSeconds: 3_570,
+    exercises: [
+      { ...squat, sets: [squat.sets[0], set(2, 2, { status: 'done', repetitions: 8, weightKg: 60 }), set(5, 3, { extra: true, status: 'done', repetitions: 6, weightKg: null })] },
+      { ...plank, sets: [set(3, 1, { status: 'done', durationSeconds: 50, weightKg: 10 }), set(4, 2, { status: 'not_done' })] },
+    ],
+  };
+  assert.deepEqual(workoutReport(finished), {
+    minutes: 60, volumeKg: 1105, doneSets: 4, totalSets: 5,
+    exercises: [
+      { id: 40, name: 'Sentadilla', sets: ['62,5 kg × 10', '60 kg × 8', '6 rep.'] },
+      { id: 41, name: 'Plancha', sets: ['10 kg × 50 s'] },
+    ],
+  });
+  assert.deepEqual(workoutReport({ ...finished, durationSeconds: 20, exercises: [{ ...plank, sets: [set(3, 1, { status: 'not_done' })] }] }),
+    { minutes: 0, volumeKg: 0, doneSets: 0, totalSets: 1, exercises: [{ id: 41, name: 'Plancha', sets: [] }] });
 });

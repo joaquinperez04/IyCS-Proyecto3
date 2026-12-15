@@ -185,6 +185,14 @@ Se implementó lo mínimo indicado entre paréntesis; conviene confirmarlo:
 - **API:** `GET users/me/workouts/progress` (alumno), declarado antes de `:id`.
 - **Interfaz:** botón «Progreso» en «Mi plan». El listado de ejercicios (`#my-progress`) muestra la marca principal y su variación desde el primer entrenamiento. La evolución de un ejercicio (`#my-progress/:exerciseId`) muestra las marcas y una tabla por entrenamiento. `ProgressPanel` recibe cómo cargar los datos, igual que el historial.
 
+## Reporte al finalizar el entrenamiento
+
+- **Regla de negocio:** «al final de cada entrenamiento se entrega un reporte del volumen cargado, duración, PRs y más».
+- **Sin cambios de esquema ni de API:** el reporte se calcula en el frontend con el entrenamiento que devuelve `POST …/complete` (función pura `workoutReport` en `workouts.ts`).
+- **Contenido:** «¡Entrenamiento finalizado!», duración en minutos (redondeada; menos de un minuto se muestra «< 1»), volumen total (repeticiones × peso de las series realizadas con peso, incluidas las adicionales, igual que en US-017), series realizadas sobre el total de series y un cuadro por ejercicio con cada serie realizada como «60 kg × 8». Los ejercicios por duración no suman volumen.
+- **Interfaz:** aparece solo al finalizar (no al abandonar), en el mismo diálogo de la confirmación. «Cerrar» lleva de vuelta a «Mi plan».
+- **Pendiente:** los PRs.
+
 ## Seguimiento del alumno por el entrenador (etapa 6, resto de US-008)
 
 - **Qué se agregó:** el entrenador vinculado ve los entrenamientos realizados del alumno (listado y detalle) y su progreso, con las mismas lecturas y cálculos que ve el alumno (US-016 y US-017). La lista de alumnos y su plan ya estaban hechos.

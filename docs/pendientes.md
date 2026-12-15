@@ -2,9 +2,9 @@
 
 Lista de trabajo pendiente. Cada punto se borra al resolverlo; si al resolverlo se toma una decisión técnica, se anota en [decisiones-tecnicas.md](decisiones-tecnicas.md).
 
-## Historias de usuario incompletas
+## Reporte al final del entrenamiento
 
-- **Reporte al final del entrenamiento:** la regla de negocio «al final de cada entrenamiento se entrega un reporte del volumen cargado, duración, PRs y más» no está implementada. Los criterios de US-017 se cumplen (el volumen por entrenamiento está en la tabla de progreso).
+- **PRs:** el reporte ya muestra duración, volumen, series y el resultado por ejercicio. Falta definir y agregar los récords personales.
 
 ## Correcciones al informe
 

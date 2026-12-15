@@ -265,6 +265,14 @@
   .exercise-note { margin-top:12px; }
   .exercise-note .request-actions { margin-top:8px; }
   .exercise-note-text { margin:10px 0 0; font-size:14px; white-space:pre-wrap; }
+  .report-stats { grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+  .report-stats > div { padding:10px 12px; text-align:center; }
+  .report-stats dd { font-size:20px; }
+  .report-exercises { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; list-style:none; margin:0; padding:0; }
+  .report-exercises li { display:grid; align-content:start; gap:6px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--color-page); }
+  .report-exercise-name { font-size:14px; font-weight:650; text-transform:capitalize; }
+  .report-sets { display:flex; flex-wrap:wrap; gap:4px; }
+  .report-sets span { padding:2px 6px; border-radius:6px; background:var(--color-panel); font-size:12px; font-variant-numeric:tabular-nums; }
   .workout-sets { display:grid; gap:10px; list-style:none; margin:16px 0 0; padding:0; }
   .workout-set { padding:14px; border:1px solid var(--line); border-radius:10px; background:var(--color-page); }
   .workout-set[data-status="done"] { border-color:var(--color-edge); }

@@ -438,6 +438,38 @@ export function workoutProgress(workout: Workout): { registered: number; prescri
   return { registered: prescribed.length - pending, prescribed: prescribed.length, pending };
 }
 
+export interface WorkoutReport {
+  minutes: number;
+  /** Repeticiones × peso de las series realizadas con peso, incluidas las adicionales. */
+  volumeKg: number;
+  doneSets: number;
+  totalSets: number;
+  /** Por ejercicio, cada serie realizada como «60 kg × 8». */
+  exercises: { id: number; name: string; sets: string[] }[];
+}
+
+/** Reporte que se muestra al finalizar un entrenamiento. */
+export function workoutReport(workout: Workout): WorkoutReport {
+  const kg = (value: number) => new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 }).format(value) + ' kg';
+  const sets = workout.exercises.flatMap(exercise => exercise.sets);
+  const done = sets.filter(set => set.status === 'done');
+
+  return {
+    minutes: Math.round((workout.durationSeconds ?? 0) / 60),
+    volumeKg: Math.round(done.reduce((total, set) => total + (set.repetitions ?? 0) * (set.weightKg ?? 0), 0) * 100) / 100,
+    doneSets: done.length,
+    totalSets: sets.length,
+    exercises: workout.exercises.map(exercise => ({
+      id: exercise.id,
+      name: exercise.exerciseName,
+      sets: exercise.sets.filter(set => set.status === 'done').map(set => {
+        const amount = exercise.measurementType === 'duration' ? formatDuration(set.durationSeconds ?? 0) : String(set.repetitions);
+        return set.weightKg === null ? amount + (exercise.measurementType === 'duration' ? '' : ' rep.') : `${kg(set.weightKg)} × ${amount}`;
+      }),
+    })),
+  };
+}
+
 export function formatElapsed(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));
   const hours = Math.floor(total / 3600);
