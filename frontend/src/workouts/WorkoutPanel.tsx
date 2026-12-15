@@ -545,6 +545,8 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi 
     <Dialog
       open={dialog !== null || report !== null || howTo !== null}
       title={howTo ? howTo.exerciseName : report ? '¡Entrenamiento finalizado!' : discarding ? '¿Descartar el entrenamiento?' : '¿Finalizar el entrenamiento?'}
+      className={report && !howTo ? 'report-dialog' : undefined}
+      icon={report && !howTo ? <span className="report-trophy"><Icon name="trophy" /></span> : undefined}
       busy={busy}
       onClose={howTo ? () => setHowTo(null) : report ? () => { setReport(null); onBack(); } : () => setDialog(null)}
     >
@@ -582,20 +584,24 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi 
 /** Reporte al finalizar: duración, volumen, series y el resultado de cada serie por ejercicio. */
 function ReportBody({ report, onClose }: { report: WorkoutReport; onClose: () => void }) {
   const number = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
+  const records = report.exercises.filter(exercise => exercise.record !== null);
 
   return <>
     <dl className="progress-stats report-stats">
       <div><dt>Duración</dt><dd>{report.minutes < 1 ? '< 1' : report.minutes} min</dd></div>
       <div><dt>Volumen</dt><dd>{number.format(report.volumeKg)} kg</dd></div>
       <div><dt>Series</dt><dd>{report.doneSets} / {report.totalSets}</dd></div>
-      <div><dt>PR</dt><dd>{report.exercises.filter(exercise => exercise.record !== null).length}</dd></div>
+      <div><dt>PR</dt><dd>{records.length}</dd></div>
     </dl>
+    {records.map(exercise => <p key={exercise.id} className="report-record">
+      <Icon name="trophy" />Nuevo PR: <span className="report-exercise-name">{exercise.name}</span> · {formatKg(exercise.record)}
+    </p>)}
+    <h3 className="report-heading">Lo que entrenaste</h3>
     <ul className="report-exercises" aria-label="Resultado por ejercicio">
       {report.exercises.map(exercise => <li key={exercise.id}>
         <span className="report-exercise-name">{exercise.name}</span>
-        {exercise.record !== null && <span className="pr-badge">Nuevo PR · {formatKg(exercise.record)}</span>}
         {exercise.sets.length
-          ? <span className="report-sets">{exercise.sets.map((set, index) => <span key={index}>{set}</span>)}</span>
+          ? <span className="report-sets">{exercise.sets.join(' · ')}</span>
           : <span className="muted small">Sin series realizadas</span>}
       </li>)}
     </ul>

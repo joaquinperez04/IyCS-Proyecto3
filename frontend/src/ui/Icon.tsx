@@ -12,6 +12,7 @@ const paths = {
   more: '',
   dumbbell: 'M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11',
   info: 'M12 11v6M12 7.5v.01',
+  trophy: 'M8 21h8M12 16v5M7 4h10v5a5 5 0 0 1-10 0ZM7 6H4v1a4 4 0 0 0 3.5 4M17 6h3v1a4 4 0 0 1-3.5 4',
 };
 export function Icon({ name }: { name: keyof typeof paths }) {
   return <svg className="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} />{name === 'users' && <circle cx="9" cy="8" r="3" />}{name === 'search' && <circle cx="10.5" cy="10.5" r="6.5" />}{name === 'settings' && <circle cx="12" cy="12" r="3" />}{name === 'info' && <circle cx="12" cy="12" r="9" />}{name === 'more' && [5, 12, 19].map(cy => <circle key={cy} cx="12" cy={cy} r="1.6" fill="currentColor" stroke="none" />)}</svg>;
