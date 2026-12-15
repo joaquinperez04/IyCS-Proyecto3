@@ -4,8 +4,8 @@ import { Dialog } from '../ui/Dialog.tsx';
 import { formatRestTime, routineExerciseSummary } from '../plans/routine-exercises.ts';
 import {
   addExtraSet, closeWorkout, formatElapsed, formatWorkoutDate, getWorkout, MAX_COMMENT_LENGTH, parseSetResult, recordWorkoutSet, removeExtraSet,
-  saveExerciseComment, saveWorkoutComment, setResultDraft, setResultSummary, setStatusLabel, WorkoutError, workoutProgress, workoutStatusLabel,
-  type SetResultErrors, type Workout, type WorkoutExercise, type WorkoutSet,
+  saveExerciseComment, saveWorkoutComment, setResultDraft, setResultSummary, setStatusLabel, WorkoutError, workoutProgress, workoutReport, workoutStatusLabel,
+  type SetResultErrors, type Workout, type WorkoutExercise, type WorkoutReport, type WorkoutSet,
 } from './workouts.ts';
 
 type Draft = { amount: string; weight: string };
@@ -37,6 +37,8 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi 
   const [menuFor, setMenuFor] = useState<number | null>(null);
   const [notes, setNotes] = useState<Record<number, string>>({});
   const [dialog, setDialog] = useState<'complete' | 'abandon' | null>(null);
+  // Reporte que se muestra al finalizar; ocupa el mismo diálogo que la confirmación.
+  const [report, setReport] = useState<WorkoutReport | null>(null);
   const [rest, setRest] = useState<Rest | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const write = useRef<AbortController | null>(null);
@@ -248,9 +250,15 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi 
       }
     }
 
-    if (await run(signal => closeWorkout(workoutId, action, signal))) {
+    const closed = await run(signal => closeWorkout(workoutId, action, signal));
+
+    if (closed) {
       setRest(null);
       window.scrollTo(0, 0);
+
+      if (action === 'complete') {
+        setReport(workoutReport(closed));
+      }
     }
 
     setDialog(null);
@@ -456,11 +464,12 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi 
     </div>
 
     <Dialog
-      open={dialog !== null}
-      title={dialog === 'abandon' ? '¿Abandonar el entrenamiento?' : '¿Finalizar el entrenamiento?'}
+      open={dialog !== null || report !== null}
+      title={report ? '¡Entrenamiento finalizado!' : dialog === 'abandon' ? '¿Abandonar el entrenamiento?' : '¿Finalizar el entrenamiento?'}
       busy={busy}
-      onClose={() => setDialog(null)}
+      onClose={report ? () => { setReport(null); onBack(); } : () => setDialog(null)}
     >
+      {report ? <ReportBody report={report} onClose={() => { setReport(null); onBack(); }} /> : <>
       <p>
         {progress.pending > 0
           ? `Las ${progress.pending} series pendientes quedarán como no realizadas. `
@@ -481,8 +490,33 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi 
           {busy ? 'Guardando…' : dialog === 'abandon' ? 'Abandonar' : 'Finalizar'}
         </button>
       </div>
+      </>}
     </Dialog>
   </section>;
+}
+
+/** Reporte al finalizar: duración, volumen, series y el resultado de cada serie por ejercicio. */
+function ReportBody({ report, onClose }: { report: WorkoutReport; onClose: () => void }) {
+  const number = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
+
+  return <>
+    <dl className="progress-stats report-stats">
+      <div><dt>Duración</dt><dd>{report.minutes < 1 ? '< 1' : report.minutes} min</dd></div>
+      <div><dt>Volumen</dt><dd>{number.format(report.volumeKg)} kg</dd></div>
+      <div><dt>Series</dt><dd>{report.doneSets} / {report.totalSets}</dd></div>
+    </dl>
+    <ul className="report-exercises" aria-label="Resultado por ejercicio">
+      {report.exercises.map(exercise => <li key={exercise.id}>
+        <span className="report-exercise-name">{exercise.name}</span>
+        {exercise.sets.length
+          ? <span className="report-sets">{exercise.sets.map((set, index) => <span key={index}>{set}</span>)}</span>
+          : <span className="muted small">Sin series realizadas</span>}
+      </li>)}
+    </ul>
+    <div className="form-actions">
+      <button type="button" className="primary" onClick={onClose}>Cerrar</button>
+    </div>
+  </>;
 }
 
 function SetForm({ id, exercise, draft, errors, busy, submitLabel, onChange, onSubmit, children }: {
