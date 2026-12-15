@@ -14,7 +14,7 @@ import { ExerciseCatalogPanel } from '../catalog/ExerciseCatalogPanel.tsx';
 import { TrainerAccountsPanel } from '../trainers/TrainerAccountsPanel.tsx';
 import { WorkoutPanel } from '../workouts/WorkoutPanel.tsx';
 import { WorkoutHistoryPanel } from '../workouts/WorkoutHistoryPanel.tsx';
-import { getWorkoutHistory } from '../workouts/workouts.ts';
+import { getWorkoutHistory, getWorkoutsToday } from '../workouts/workouts.ts';
 import { AttendancePanel } from '../admin/AttendancePanel.tsx';
 import { ExpiryAlertsPanel } from '../trainers/ExpiryAlertsPanel.tsx';
 import { ProgressPanel } from '../workouts/ProgressPanel.tsx';
@@ -107,6 +107,21 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
   const studentWorkoutId = studentRoute.screen === 'workout' ? studentRoute.workoutId : undefined;
   const studentPastWorkoutId = studentRoute.screen === 'workouts' ? studentRoute.workoutId : undefined;
   const studentProgressId = studentRoute.screen === 'progress' ? studentRoute.exerciseId : undefined;
+  // Entrenamiento en curso del alumno, para retomarlo desde la navegación. Se consulta al cambiar de pantalla.
+  const [activeWorkoutId, setActiveWorkoutId] = useState<number | null>(null);
+  useEffect(() => {
+    if (!student) {
+      return;
+    }
+
+    const controller = new AbortController();
+    getWorkoutsToday(controller.signal)
+      .then(value => { if (!controller.signal.aborted) setActiveWorkoutId(value.inProgress?.id ?? null); })
+      // Sin la consulta solo falta el acceso directo: la pantalla de inicio sigue ofreciendo retomarlo.
+      .catch(() => undefined);
+
+    return () => controller.abort();
+  }, [student, studentRoute]);
   const pageScreen = student ? studentRoute.screen : route.screen === 'catalog' || route.screen === 'exercise' ? 'routine' : route.screen;
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -246,6 +261,14 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
       aria-current={home ? 'page' : student && ['routine', 'history', 'workout', 'workouts', 'progress'].includes(studentRoute.screen) ? 'true' : undefined}
       onClick={goHome}
     ><Icon name="home" />Inicio</button>
+    {student && activeWorkoutId !== null &&
+      <button
+        type="button"
+        className="nav-item nav-resume"
+        disabled={busy}
+        aria-current={studentWorkoutId === activeWorkoutId ? 'page' : undefined}
+        onClick={() => navigateStudent({ screen: 'workout', workoutId: activeWorkoutId })}
+      ><Icon name="dumbbell" /><span className="nav-label">Retomar entrenamiento</span></button>}
     {(!student || canChooseTrainer) &&
       <button
         type="button"

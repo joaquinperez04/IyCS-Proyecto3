@@ -2,17 +2,17 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   addExtraSet, completeWorkout, discardWorkout, formatElapsed, getWorkout, getWorkoutsToday, isWorkout, parseSetResult, recordWorkoutSet, removeExtraSet,
-  saveExerciseComment, saveWorkoutComment, setResultDraft, setResultSummary, startWorkout, workoutProgress, workoutReport,
+  saveExerciseComment, saveWorkoutComment, setResultDraft, setResultSummary, startWorkout, stepSetValue, workoutProgress, workoutReport,
 } from '../src/workouts/workouts.ts';
 
 const set = (id, setNumber, values = {}) => ({ id, setNumber, extra: false, status: 'pending', repetitions: null, durationSeconds: null, weightKg: null, ...values });
 const squat = {
-  id: 40, position: 1, exerciseId: 6, exerciseName: 'Sentadilla', measurementType: 'repetitions', setCount: 2,
+  id: 40, position: 1, exerciseId: 6, exerciseName: 'Sentadilla', target: 'quads', equipment: 'barbell', instructions: 'Bajar con la espalda recta.', measurementType: 'repetitions', setCount: 2,
   recommendedRepetitions: 8, recommendedDurationSeconds: null, recommendedWeightKg: 60.5, restSeconds: 90, recommendedRir: 2, comment: null,
   sets: [set(1, 1, { status: 'done', repetitions: 10, weightKg: 62.5 }), set(2, 2)],
 };
 const plank = {
-  id: 41, position: 2, exerciseId: 7, exerciseName: 'Plancha', measurementType: 'duration', setCount: 1,
+  id: 41, position: 2, exerciseId: 7, exerciseName: 'Plancha', target: '', equipment: '', instructions: '', measurementType: 'duration', setCount: 1,
   recommendedRepetitions: null, recommendedDurationSeconds: 45, recommendedWeightKg: null, restSeconds: null, recommendedRir: null, comment: 'Me costó',
   sets: [set(3, 1, { status: 'not_done' })],
 };
@@ -168,4 +168,19 @@ test('reporte al finalizar: duración, volumen, series y resultado por ejercicio
   });
   assert.deepEqual(workoutReport({ ...finished, durationSeconds: 20, exercises: [{ ...plank, sets: [set(3, 1, { status: 'not_done' })] }] }),
     { minutes: 0, volumeKg: 0, doneSets: 0, totalSets: 1, exercises: [{ id: 41, name: 'Plancha', sets: [] }] });
+});
+
+test('US-015: los botones − y + suben el peso de a 2,5 kg, las repeticiones de a 1 y el tiempo de a 5 segundos', () => {
+  const cases = [
+    ['repetitions', 'weight', '60', 1, '62,5'], ['repetitions', 'weight', '62,5', -1, '60'], ['repetitions', 'weight', '1,25', -1, '0'],
+    ['repetitions', 'weight', '', 1, '2,5'], ['repetitions', 'weight', '', -1, ''], ['repetitions', 'weight', 'x', 1, '2,5'],
+    ['repetitions', 'amount', '8', 1, '9'], ['repetitions', 'amount', '1', -1, '1'], ['repetitions', 'amount', '', 1, '1'],
+    ['duration', 'amount', '0:45', 1, '0:50'], ['duration', 'amount', '1:00', -1, '0:55'], ['duration', 'amount', '5', -1, '0:05'], ['duration', 'amount', '', 1, '0:05'],
+  ];
+  for (const [type, field, value, direction, expected] of cases) assert.equal(stepSetValue(type, field, value, direction), expected, `${type} ${field} ${value} ${direction}`);
+  // Lo que devuelve se interpreta igual que si el alumno lo escribiera.
+  assert.deepEqual(parseSetResult('repetitions', stepSetValue('repetitions', 'amount', '7', 1), stepSetValue('repetitions', 'weight', '60', 1)).result, { repetitions: 8, durationSeconds: null, weightKg: 62.5 });
+  // Faltan el músculo o el equipamiento: la respuesta no es válida.
+  assert.equal(isWorkout({ ...workout, exercises: [{ ...squat, target: undefined }, plank] }), false);
+  assert.equal(isWorkout({ ...workout, exercises: [{ ...squat, instructions: null }, plank] }), false);
 });

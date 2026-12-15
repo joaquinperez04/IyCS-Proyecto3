@@ -21,6 +21,11 @@ export interface WorkoutExercise {
   position: number;
   exerciseId: number;
   exerciseName: string;
+  /** Músculo principal y equipamiento del catálogo; pueden estar vacíos. */
+  target: string;
+  equipment: string;
+  /** Cómo se hace, según el catálogo. */
+  instructions: string;
   measurementType: MeasurementType;
   setCount: number;
   recommendedRepetitions: number | null;
@@ -141,7 +146,7 @@ function isComment(value: unknown): boolean {
 
 function isWorkoutExercise(value: unknown, position: number): value is WorkoutExercise {
   if (!isRecordWithKeys(value, [
-    'id', 'position', 'exerciseId', 'exerciseName', 'measurementType', 'setCount', 'recommendedRepetitions',
+    'id', 'position', 'exerciseId', 'exerciseName', 'target', 'equipment', 'instructions', 'measurementType', 'setCount', 'recommendedRepetitions',
     'recommendedDurationSeconds', 'recommendedWeightKg', 'restSeconds', 'recommendedRir', 'comment', 'sets',
   ])) {
     return false;
@@ -150,7 +155,7 @@ function isWorkoutExercise(value: unknown, position: number): value is WorkoutEx
   const measurementType = value.measurementType;
 
   if (!isId(value.id) || value.position !== position || !isId(value.exerciseId) ||
-    typeof value.exerciseName !== 'string' || value.exerciseName.trim() === '' ||
+    typeof value.exerciseName !== 'string' || value.exerciseName.trim() === '' || typeof value.target !== 'string' || typeof value.equipment !== 'string' || typeof value.instructions !== 'string' ||
     (measurementType !== 'repetitions' && measurementType !== 'duration') || !isCount(value.setCount) ||
     !isOptional(value.recommendedRepetitions, isCount) || !isOptional(value.recommendedDurationSeconds, isCount) ||
     !isOptional(value.recommendedWeightKg, isWeight) || !isOptional(value.restSeconds, isSmall) || !isOptional(value.recommendedRir, isSmall) ||
@@ -416,6 +421,34 @@ export function parseSetResult(measurementType: MeasurementType, amount: string,
   }
 
   return { result: { repetitions, durationSeconds, weightKg }, errors };
+}
+
+/**
+ * Botones − y + de una serie: 2,5 kg de peso, 1 repetición o 5 segundos. Devuelve el texto como lo escribiría el
+ * alumno, así el campo se puede seguir editando a mano.
+ */
+export function stepSetValue(measurementType: MeasurementType, field: 'amount' | 'weight', value: string, direction: 1 | -1): string {
+  const text = value.trim();
+
+  if (field === 'weight') {
+    // Restar a un peso vacío lo deja vacío: el ejercicio puede no llevar peso.
+    if (text === '' && direction < 0) {
+      return '';
+    }
+
+    const current = Number(text.replace(',', '.'));
+    const next = Math.max(0, Math.round(((Number.isFinite(current) ? current : 0) + direction * 2.5) * 100) / 100);
+
+    return String(next).replace('.', ',');
+  }
+
+  if (measurementType === 'repetitions') {
+    return String(Math.max(1, (/^\d+$/.test(text) ? Number(text) : 0) + direction));
+  }
+
+  const seconds = /^\d+$/.test(text) ? Number(text) : parseRestTime(text);
+
+  return formatRestTime(Math.max(5, (Number.isFinite(seconds) ? seconds : 0) + direction * 5));
 }
 
 /** Valores iniciales de una serie: lo ya registrado o, si no, lo recomendado por el entrenador. */

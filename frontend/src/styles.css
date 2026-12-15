@@ -236,7 +236,13 @@
   .catalog-row { min-height:86px; }
   .catalog-add { display:grid; place-items:center; flex:0 0 40px; height:40px; border:1px solid var(--color-edge); border-radius:8px; background:var(--color-field); color:var(--color-brand); }
   .pagination { display:flex; flex-wrap:wrap; justify-content:space-between; gap:12px; margin-top:16px; }
-  .bottom-nav { position:sticky; bottom:0; z-index:20; display:flex; justify-content:center; gap:8px; padding:9px 16px max(9px,env(safe-area-inset-bottom)); border-top:1px solid var(--line); background:var(--color-header); }
+  /* Barra flotante: se separa de los bordes y deja ver el contenido detrás. */
+  .bottom-nav { position:sticky; bottom:max(10px,env(safe-area-inset-bottom)); z-index:20; display:flex; align-items:center; justify-content:space-around; gap:6px; margin:0 14px 10px; padding:5px; border:1px solid color-mix(in srgb,var(--color-header-accent) 22%,transparent); border-radius:999px; background:color-mix(in srgb,var(--color-header) 88%,transparent); backdrop-filter:blur(12px); box-shadow:0 8px 24px rgb(0 0 0 / .2); }
+  .bottom-nav .nav-item { flex-direction:column; gap:2px; min-height:48px; padding:5px 10px; border-radius:999px; font-size:11px; font-weight:600; }
+  .bottom-nav .nav-resume { flex:0 0 58px; height:58px; margin-block:-18px 0; padding:0; border:4px solid var(--color-page); background:var(--color-header-accent); color:var(--color-header); box-shadow:0 6px 16px rgb(0 0 0 / .25); }
+  .bottom-nav .nav-resume[aria-current] { background:var(--color-header-accent); color:var(--color-header); }
+  .bottom-nav .nav-resume .icon { width:26px; height:26px; }
+  .bottom-nav .nav-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
   .nav-item { flex:1; display:flex; align-items:center; justify-content:center; gap:8px; min-height:46px; padding:9px 12px; border-radius:9px; color:var(--color-header-body); background:transparent; font-size:14px; font-weight:580; }
   .nav-item[aria-current] { color:var(--color-header-accent); background:var(--color-header-selected); }
   .auth-stage { display:grid; place-items:center; flex:1; padding:28px 20px; }
@@ -257,8 +263,40 @@
   .workout-banner { display:flex; align-items:center; justify-content:space-between; gap:16px; }
   .workout-banner > div { min-width:0; }
   .workout-start { margin:0 0 24px; }
-  .workout-progress { margin:-8px 0 20px; font-size:15px; font-weight:600; font-variant-numeric:tabular-nums; }
-  .workout .student-exercise h2 { font-size:17px; }
+  .workout-head { position:sticky; top:0; z-index:17; margin:0 -20px 16px; padding:10px 20px; border-bottom:1px solid var(--line); background:var(--color-page); }
+  .workout-head-row { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .workout-head h1 { min-width:0; font-size:24px; }
+  .workout-head .context { margin-top:4px; font-variant-numeric:tabular-nums; }
+  .workout-head-actions { display:flex; align-items:center; gap:4px; flex-shrink:0; }
+  .workout-count { color:var(--color-body); font-weight:650; }
+  .account-menu button.danger { color:var(--color-danger); }
+  /* En pantallas anchas las filas no se estiran: peso y repeticiones quedan cerca. */
+  .workout { width:100%; max-width:760px; }
+  .workout-exercises { gap:12px; }
+  .workout .student-exercise { padding:14px; }
+  .exercise-title { font-size:19px; font-weight:720; line-height:1.2; }
+  .exercise-title::first-letter,.report-exercise-name::first-letter { text-transform:uppercase; }
+  .exercise-tags { margin-top:4px; color:var(--color-muted); font-size:13px; }
+  .how-to { margin-top:12px; white-space:pre-line; line-height:1.55; }
+  .exercise-dialog .dialog-head h2::first-letter { text-transform:uppercase; }
+  .exercise-plan { margin-top:2px; color:var(--color-muted); font-size:13px; font-variant-numeric:tabular-nums; }
+  .set-table { display:grid; gap:6px; margin-top:12px; }
+  .set-row { display:grid; grid-template-columns:22px minmax(0,1fr) minmax(0,1fr) 40px; align-items:center; gap:8px; padding:4px; border-radius:10px; }
+  .set-row[data-status="done"] { background:var(--color-selected); }
+  .set-row-head { padding-block:0; color:var(--color-muted); font-size:12px; text-align:center; }
+  .set-span { grid-column:span 3; }
+  .set-row:not(.set-row-head) .set-span { font-variant-numeric:tabular-nums; }
+  .set-row[data-status="not_done"] .set-span { color:var(--color-muted); }
+  .set-number { color:var(--color-muted); font-size:14px; font-weight:650; text-align:center; font-variant-numeric:tabular-nums; }
+  .stepper { display:grid; grid-template-columns:34px minmax(0,1fr) 34px; align-items:center; min-height:44px; border:1px solid var(--color-edge); border-radius:var(--radius-field); background:var(--color-field); }
+  .stepper[data-invalid] { border-color:var(--color-danger); background:var(--color-field-error); }
+  .stepper button { min-height:42px; background:transparent; color:var(--color-body); font-size:20px; line-height:1; }
+  .stepper button:disabled { visibility:hidden; }
+  .stepper input { width:100%; min-width:0; padding:0; border:0; background:transparent; font-size:17px; font-weight:650; text-align:center; font-variant-numeric:tabular-nums; }
+  .set-row[data-status="done"] .stepper { border-color:transparent; background:transparent; }
+  .set-row[data-status="done"] .stepper input:disabled { opacity:1; color:var(--color-body); -webkit-text-fill-color:var(--color-body); }
+  .set-check { justify-self:center; width:28px; height:28px; margin:0; accent-color:var(--color-brand); cursor:pointer; }
+  .set-error { grid-column:2 / -1; margin:0; }
   .exercise-head { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
   .exercise-menu-wrap { position:relative; margin:-10px -8px 0 0; }
   .icon-button.ghost { border-color:transparent; background:transparent; color:var(--color-muted); }
@@ -273,17 +311,6 @@
   .report-exercise-name { font-size:14px; font-weight:650; text-transform:capitalize; }
   .report-sets { display:flex; flex-wrap:wrap; gap:4px; }
   .report-sets span { padding:2px 6px; border-radius:6px; background:var(--color-panel); font-size:12px; font-variant-numeric:tabular-nums; }
-  .workout-sets { display:grid; gap:10px; list-style:none; margin:16px 0 0; padding:0; }
-  .workout-set { padding:14px; border:1px solid var(--line); border-radius:10px; background:var(--color-page); }
-  .workout-set[data-status="done"] { border-color:var(--color-edge); }
-  .workout-set-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-  .workout-set-title { font-size:15px; font-weight:650; }
-  .set-status { color:var(--color-muted); font-size:13px; font-variant-numeric:tabular-nums; text-align:right; }
-  .set-status.done { color:var(--color-brand); font-weight:650; }
-  .set-form { margin-top:12px; }
-  .set-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
-  .set-fields .field { min-height:46px; font-variant-numeric:tabular-nums; }
-  .workout-set .request-actions { margin-top:12px; }
   .add-set { margin-top:12px; }
   .workout-comment { margin-top:32px; }
   .rest-timer { position:sticky; bottom:84px; z-index:16; display:flex; align-items:center; justify-content:space-between; gap:16px; margin-top:20px; padding:14px 16px; border:1px solid var(--color-brand); border-radius:12px; background:var(--color-panel); }
@@ -328,6 +355,7 @@
   }
   @container app (min-width:540px) {
     .main { padding:30px; }
+    .workout-head { margin-inline:-30px; padding-inline:30px; }
     h1 { font-size:30px; }
     .filters-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .exercise-fields { grid-template-columns:repeat(6,minmax(0,1fr)); }
@@ -343,6 +371,8 @@
     .side-nav .nav-item { flex:0 0 auto; justify-content:flex-start; }
     .main { padding:28px 30px; }
     .bottom-nav { display:none; }
+    .rest-timer { bottom:16px; }
+    .workout-head { margin-inline:-30px; padding-inline:30px; }
   }
   @container app (min-width:370px) {
     .exercise-dialog .exercise-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }

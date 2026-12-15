@@ -104,10 +104,11 @@ export class TypeOrmWorkoutRepository extends WorkoutRepository {
     `, [workoutId, studentId]);
     if (!row) return null;
     const exercises: Row[] = await this.db.query(`
-      SELECT id, position, exercise_id AS exerciseId, exercise_name AS exerciseName, measurement_type AS measurementType, set_count AS setCount,
-             recommended_repetitions AS recommendedRepetitions, recommended_duration_seconds AS recommendedDurationSeconds,
-             recommended_weight_kg AS recommendedWeightKg, rest_seconds AS restSeconds, recommended_rir AS recommendedRir, comment
-      FROM workout_exercises WHERE workout_id = ? ORDER BY position
+      SELECT e.id, e.position, e.exercise_id AS exerciseId, e.exercise_name AS exerciseName, x.target, x.equipment, x.instructions,
+             e.measurement_type AS measurementType, e.set_count AS setCount,
+             e.recommended_repetitions AS recommendedRepetitions, e.recommended_duration_seconds AS recommendedDurationSeconds,
+             e.recommended_weight_kg AS recommendedWeightKg, e.rest_seconds AS restSeconds, e.recommended_rir AS recommendedRir, e.comment
+      FROM workout_exercises e JOIN exercises x ON x.id = e.exercise_id WHERE e.workout_id = ? ORDER BY e.position
     `, [workoutId]);
     const sets: Row[] = await this.db.query(`
       SELECT s.id, s.workout_exercise_id AS workoutExerciseId, s.set_number AS setNumber, s.status, s.repetitions,
@@ -124,7 +125,9 @@ export class TypeOrmWorkoutRepository extends WorkoutRepository {
       comment: row.comment as string | null,
       exercises: exercises.map((exercise): WorkoutExercise => ({
         id: exercise.id as number, position: exercise.position as number, exerciseId: exercise.exerciseId as number,
-        exerciseName: exercise.exerciseName as string, measurementType: exercise.measurementType as MeasurementType,
+        exerciseName: exercise.exerciseName as string, target: (exercise.target as string | null) ?? '', equipment: (exercise.equipment as string | null) ?? '',
+        instructions: (exercise.instructions as string | null) ?? '',
+        measurementType: exercise.measurementType as MeasurementType,
         setCount: exercise.setCount as number, recommendedRepetitions: exercise.recommendedRepetitions as number | null,
         recommendedDurationSeconds: exercise.recommendedDurationSeconds as number | null,
         recommendedWeightKg: decimal(exercise.recommendedWeightKg as string | null), restSeconds: exercise.restSeconds as number | null,
