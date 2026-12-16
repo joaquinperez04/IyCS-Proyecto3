@@ -50,10 +50,11 @@ export class Workouts {
 
   async start(studentId: number, routineId: number): Promise<Workout> {
     // Igual que al consultar la planificación: el programa que llegó a su fecha se activa antes de usarse.
-    await this.planning.get(studentId);
+    const { program } = await this.planning.get(studentId);
     const today = this.clock.today();
     const id = await this.workouts.withStudent(studentId, async (transaction) => {
-      if (!await transaction.hasTrainer()) throw new WorkoutConflictError('no-trainer');
+      // Sin entrenador se sigue entrenando con el programa activo, pero no después de su fin: nadie lo renovaría.
+      if (!await transaction.hasTrainer() && !(program && program.endDate >= today)) throw new WorkoutConflictError('program-ended');
       if (await transaction.hasInProgress()) throw new WorkoutConflictError('in-progress');
       const source = await transaction.activeRoutine(routineId);
       if (!source) throw new WorkoutRoutineNotFoundError();

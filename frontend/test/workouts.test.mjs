@@ -79,7 +79,7 @@ test('US-015: cada escritura usa su ruta, método y cuerpo, y espera el entrenam
 
 test('US-015: muestra un mensaje propio para cada conflicto sin exponer el texto del servidor', async t => {
   const cases = [
-    ['no-trainer', /entrenador vinculado/], ['routine-not-ready', /no dejó lista/], ['in-progress', /en curso/], ['nothing-done', /al menos una serie/],
+    ['program-ended', /Vinculate con un entrenador/], ['routine-not-ready', /no dejó lista/], ['in-progress', /en curso/], ['nothing-done', /al menos una serie/],
     ['completed-today', /Ya completaste esta rutina hoy/], ['not-in-progress', /solo lectura/], ['otro', /estado del entrenamiento cambió/],
   ];
   for (const [code, message] of cases) {

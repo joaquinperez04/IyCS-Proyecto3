@@ -78,15 +78,16 @@ function fakeRepository(state) {
   };
 }
 
-test('US-015: iniciar exige entrenador, ningún entrenamiento en curso, rutina lista del programa activo y no completada hoy', async () => {
+test('US-015: iniciar exige entrenador o programa vigente, ningún entrenamiento en curso, rutina lista del programa activo y no completada hoy', async () => {
   const { Workouts } = await import('../dist/workouts/application/workouts.js');
   const { WorkoutConflictError, WorkoutRoutineNotFoundError } = await import('../dist/workouts/domain/workout.js');
   const routine = { programId: 4, routineId: 5, name: 'Día A', description: null, position: 1, ready: true, exercises: [{ setCount: 3 }] };
   const base = { trainer: true, inProgress: false, routine, completed: false, found: true };
   const planningCalls = [];
-  const planning = { get: async (id) => { planningCalls.push(id); } };
+  let program = { endDate: '2027-06-14' };
+  const planning = { get: async (id) => { planningCalls.push(id); return { program }; } };
   const cases = [
-    [{ trainer: false }, 'no-trainer'],
+    [{ trainer: false }, 'program-ended'],
     [{ inProgress: true }, 'in-progress'],
     [{ routine: { ...routine, ready: false } }, 'routine-not-ready'],
     [{ routine: { ...routine, exercises: [] } }, 'routine-not-ready'],
@@ -99,12 +100,17 @@ test('US-015: iniciar exige entrenador, ningún entrenamiento en curso, rutina l
   }
   const missing = fakeRepository({ ...base, routine: null });
   await assert.rejects(new Workouts(missing, planning, clock).start(2, 5), WorkoutRoutineNotFoundError);
+  // Sin entrenador: con el programa vencido o sin programa no inicia; mientras está vigente, sí (hasta el último día).
+  program = null;
+  await assert.rejects(new Workouts(fakeRepository({ ...base, trainer: false }), planning, clock).start(2, 5), (error) => error.code === 'program-ended');
+  program = { endDate: '2027-06-15' };
+  assert.deepEqual(await new Workouts(fakeRepository({ ...base, trainer: false }), planning, clock).start(2, 5), { id: 30 });
   const repository = fakeRepository(base);
   assert.deepEqual(await new Workouts(repository, planning, clock).start(2, 5), { id: 30 });
   // La fecha del entrenamiento es el día del gimnasio y el inicio queda registrado con el reloj.
   assert.deepEqual(repository.calls.find(([name]) => name === 'insert'), ['insert', 5, '2027-06-15', '2027-06-15T15:00:00.000Z']);
   assert.deepEqual(repository.calls.find(([name]) => name === 'completed'), ['completed', 5, '2027-06-15']);
-  assert.ok(planningCalls.every((id) => id === 2) && planningCalls.length === cases.length + 2);
+  assert.ok(planningCalls.every((id) => id === 2) && planningCalls.length === cases.length + 4);
 });
 
 test('US-015: solo se modifica un entrenamiento en curso; las series prescritas no se quitan', async () => {
@@ -284,9 +290,17 @@ test('US-015: HTTP y MySQL registran entrenamientos finalizados, descartados, ce
     assert.equal((await call('me/workouts/today', cookie)).status, 403);
     assert.equal((await call('me/workouts', cookie, 'POST', { routineId: mine.routineA })).status, 403);
   }
-  // Sin entrenador vinculado no se inicia.
+  // Sin entrenador vinculado: sin programa o con el programa vencido no se inicia; con el programa vigente, sí.
   let response = await call('me/workouts', unassignedCookie, 'POST', { routineId: mine.routineA });
-  assert.equal(response.status, 409); assert.equal((await response.json()).code, 'no-trainer');
+  assert.equal(response.status, 409); assert.equal((await response.json()).code, 'program-ended');
+  const alone = await planningFor(unassigned);
+  await prescribe(alone.routineA);
+  await db.query("UPDATE training_programs SET end_date = '2026-01-02' WHERE id = ?", [alone.program]);
+  response = await call('me/workouts', unassignedCookie, 'POST', { routineId: alone.routineA });
+  assert.equal(response.status, 409); assert.equal((await response.json()).code, 'program-ended');
+  await db.query("UPDATE training_programs SET end_date = '2097-12-31' WHERE id = ?", [alone.program]);
+  response = await call('me/workouts', unassignedCookie, 'POST', { routineId: alone.routineA });
+  assert.equal(response.status, 201); await response.arrayBuffer();
   // Rutina ajena, inexistente o sin preparar.
   assert.equal((await call('me/workouts', studentCookie, 'POST', { routineId: theirs.routineA })).status, 404);
   assert.equal((await call('me/workouts', studentCookie, 'POST', { routineId: 4294967295 })).status, 404);
