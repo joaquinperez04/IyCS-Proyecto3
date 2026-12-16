@@ -57,6 +57,13 @@ test('US-024: HTTP y MySQL avisan solo sobre los alumnos vinculados al entrenado
     inactive: [{ studentId: bruno.id, firstName: 'Bruno', lastName: 'Seguimiento', lastWorkoutDate: addDays(today, -10), days: 10 }],
   });
 
+  // «Mis alumnos» muestra el fin del programa activo y el último entrenamiento de cada alumno.
+  const students = await (await call('students', trainer.cookie)).json();
+  const byId = (entry) => students.find((student) => student.id === entry.id);
+  assert.deepEqual([byId(bruno).activeProgramEnd, byId(bruno).lastWorkoutDate], ['2097-12-31', addDays(today, -10)]);
+  assert.deepEqual([byId(carla).activeProgramEnd, byId(carla).lastWorkoutDate], [null, null]);
+  assert.deepEqual([byId(eva).activeProgramEnd, byId(eva).lastWorkoutDate], [null, null]);
+
   assert.equal((await call('me/alerts/follow-up', ana.cookie)).status, 403);
   assert.equal((await call('me/alerts/follow-up')).status, 401);
 });

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   createTrainingProgram, updateTrainingProgram, finishTrainingProgram, renewTrainingProgram, copyTrainingProgram, deleteTrainingProgram, getTrainingPrograms,
-  getTrainingProgramFieldErrors, parseProgramDate, formatProgramDate, programStatusLabel, TrainingProgramError,
+  getTrainingProgramFieldErrors, parseProgramDate, formatProgramDate, programStatusLabel, TrainingProgramError, localToday, remainingLabel,
   type TrainingProgram, type TrainingProgramFieldErrors,
 } from './training-programs.ts';
 import { TrainingRoutinesPanel } from './TrainingRoutinesPanel.tsx';
@@ -327,33 +327,54 @@ export function TrainingProgramPanel({ studentId, studentName, planId, disabled,
   }
 
   if (screen === 'student') {
+    // Lo vigente primero y destacado; los próximos por fecha; los finalizados, del más reciente al más viejo y plegados.
+    const active = programs?.find(item => item.status === 'active');
+    const upcoming = programs?.filter(item => item.status === 'inactive') ?? [];
+    const finished = programs?.filter(item => item.status === 'finished').reverse() ?? [];
+    const createButton = (className: string) =>
+      <button type="button" className={className} disabled={disabled || loading || programs === null} onClick={() => onNavigate({ screen: 'program-form', studentId })}>
+        <Icon name="plus" />Crear programa
+      </button>;
+    const rows = (items: TrainingProgram[], label: string) =>
+      <ul aria-label={label} className="list">
+        {items.map(item => <li key={item.id}>
+          <button type="button" className="routine-row" disabled={disabled} onClick={() => { setMessage(''); detail(item.id); }}>
+            <span className="row-copy">
+              <span className="row-title">{item.name}</span>
+              <span className="row-meta"><ProgramDates program={item} /></span>
+            </span>
+            <Icon name="chevron" />
+          </button>
+        </li>)}
+      </ul>;
+
     return <section aria-label="Programas de entrenamiento" aria-busy={loading || saving}>
-      <div className="section-head">
-        <h2>Programas{programs && <span className="muted small"> · {programs.length}</span>}</h2>
-        <button type="button" className="primary" disabled={disabled || loading || programs === null} onClick={() => onNavigate({ screen: 'program-form', studentId })}>
-          <Icon name="plus" />Crear programa
-        </button>
-      </div>
       {loadNotice}
       {notice}
-      {!loading && programs?.length === 0 &&
-        <div className="empty">
-          <h3>Sin programas</h3>
-          <p>Agregá un período de trabajo para comenzar con las rutinas.</p>
-        </div>}
-      {programs && programs.length > 0 &&
-        <ul aria-label="Programas del plan" className="list">
-          {programs.map(item => <li key={item.id}>
-            <button type="button" className="routine-row" disabled={disabled} onClick={() => { setMessage(''); detail(item.id); }}>
-              <span className="row-copy">
-                <span className="row-title">{item.name}</span>
-                <span className="row-meta"><ProgramDates program={item} /></span>
-              </span>
-              <span className="status-label">{programStatusLabel[item.status]}</span>
-              <Icon name="chevron" />
-            </button>
-          </li>)}
-        </ul>}
+      {programs && (active
+        ? <button type="button" className="current-program" disabled={disabled} onClick={() => { setMessage(''); detail(active.id); }}>
+          <span className="section-label">Programa actual</span>
+          <span className="current-program-name">{active.name}</span>
+          <span className="row-meta"><ProgramDates program={active} /></span>
+          <span className={'current-program-remaining' + (active.endDate < localToday() ? ' late' : '')}>{remainingLabel(active.endDate, localToday())}</span>
+          <span className="current-program-open">Ver rutinas <Icon name="chevron" /></span>
+        </button>
+        : <div className="current-program empty-current">
+          <span className="section-label">Programa actual</span>
+          <p>No tiene un programa activo{upcoming.length > 0 && ': el próximo empieza el ' + formatProgramDate(upcoming[0].startDate)}.</p>
+          {upcoming.length === 0 && createButton('primary')}
+        </div>)}
+      <div className="section-head">
+        <h2>Próximos{upcoming.length > 0 && <span className="muted small"> · {upcoming.length}</span>}</h2>
+        {(active || upcoming.length > 0) && createButton('secondary')}
+      </div>
+      {programs && upcoming.length === 0 && <p className="muted small">No hay programas programados.</p>}
+      {upcoming.length > 0 && rows(upcoming, 'Programas próximos')}
+      {finished.length > 0 &&
+        <details className="finished-programs">
+          <summary><Icon name="down" />Finalizados <span className="muted small">· {finished.length}</span></summary>
+          {rows(finished, 'Programas finalizados')}
+        </details>}
     </section>;
   }
 

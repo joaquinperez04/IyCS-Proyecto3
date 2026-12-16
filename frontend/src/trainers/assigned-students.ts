@@ -2,6 +2,24 @@ export interface AssignedStudent {
   id: number;
   firstName: string;
   lastName: string;
+  /** Fin del programa activo; null si no tiene uno. */
+  activeProgramEnd: string | null;
+  /** Último entrenamiento finalizado; null si nunca entrenó. */
+  lastWorkoutDate: string | null;
+}
+
+const isDateOrNull = (value: unknown) => value === null || typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+const daysSince = (date: string, today: string) => Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(date + 'T00:00:00Z')) / 86_400_000);
+
+/** Estado del alumno en «Mis alumnos»; `attention` marca lo que conviene revisar (sin programa o 7 días sin entrenar). */
+export function studentStatus(student: Pick<AssignedStudent, 'activeProgramEnd' | 'lastWorkoutDate'>, today: string): { program: string; workout: string; attention: boolean } {
+  const days = student.lastWorkoutDate === null ? null : daysSince(student.lastWorkoutDate, today);
+  const [year, month, day] = (student.activeProgramEnd ?? '').split('-');
+  return {
+    program: student.activeProgramEnd === null ? 'Sin programa activo' : `Programa hasta el ${day}/${month}/${year}`,
+    workout: days === null ? 'Todavía no entrenó' : days <= 0 ? 'Entrenó hoy' : days === 1 ? 'Entrenó ayer' : `Entrenó hace ${days} días`,
+    attention: student.activeProgramEnd === null || days === null || days >= 7,
+  };
 }
 
 /** La identidad del entrenador viaja en la cookie; la pantalla no puede elegir otra. */
@@ -23,7 +41,8 @@ export async function getAssignedStudents(signal: AbortSignal): Promise<Assigned
   if (response.status !== 200 || !Array.isArray(body) || body.some((item: unknown) => {
     if (typeof item !== 'object' || item === null || Array.isArray(item)) return true;
     const student = item as Record<string, unknown>;
-    return Object.keys(student).length !== 3 || Object.keys(student).some((key) => !['id', 'firstName', 'lastName'].includes(key)) ||
+    return Object.keys(student).length !== 5 || Object.keys(student).some((key) => !['id', 'firstName', 'lastName', 'activeProgramEnd', 'lastWorkoutDate'].includes(key)) ||
+      !isDateOrNull(student.activeProgramEnd) || !isDateOrNull(student.lastWorkoutDate) ||
       !Number.isSafeInteger(student.id) || Number(student.id) < 1 || Number(student.id) > 4_294_967_295 ||
       typeof student.firstName !== 'string' || [...student.firstName.trim()].length < 1 || [...student.firstName].length > 100 ||
       typeof student.lastName !== 'string' || [...student.lastName.trim()].length < 1 || [...student.lastName].length > 100;

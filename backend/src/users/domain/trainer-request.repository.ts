@@ -10,6 +10,10 @@ export interface AssignedStudent {
   id: number;
   firstName: string;
   lastName: string;
+  /** Fin del programa activo; null si no tiene uno. Para mostrar el estado en «Mis alumnos». */
+  activeProgramEnd: string | null;
+  /** Fecha del último entrenamiento finalizado; null si nunca entrenó. */
+  lastWorkoutDate: string | null;
 }
 
 export interface TrainerRequestTransaction {

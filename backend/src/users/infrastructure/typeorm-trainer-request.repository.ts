@@ -43,7 +43,10 @@ export class TypeOrmTrainerRequestRepository extends TrainerRequestRepository {
 
   findAssignedByTrainer(trainerId: number): Promise<AssignedStudent[]> {
     return this.dataSource.query(`
-      SELECT u.id, u.first_name AS firstName, u.last_name AS lastName
+      SELECT u.id, u.first_name AS firstName, u.last_name AS lastName,
+             (SELECT p.end_date FROM training_plans pl JOIN training_programs p ON p.plan_id = pl.id AND p.deleted_at IS NULL AND p.status = 'active'
+              WHERE pl.student_id = u.id AND pl.deleted_at IS NULL LIMIT 1) AS activeProgramEnd,
+             (SELECT MAX(w.workout_date) FROM workouts w WHERE w.student_id = u.id AND w.status = 'completed') AS lastWorkoutDate
       FROM trainer_assignments a JOIN users u ON u.id = a.student_id
       WHERE a.trainer_id = ? AND u.role = 'student'
       ORDER BY u.last_name, u.first_name, u.id
