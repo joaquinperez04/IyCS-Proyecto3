@@ -349,3 +349,10 @@ Están descriptas en sus secciones: historial (US-016), progreso (US-017), segui
 - **Programa vencido:** el programa activo del alumno tiene fecha de fin anterior a hoy. «Mis alumnos» del entrenador también lo marca.
 - **API (administrador):** `GET users/trainer-accounts` suma `activeStudents` y `expiredPrograms`; `GET users/trainer-accounts/:id` devuelve además `pendingRequests` y los alumnos vinculados. Solo consulta: no expone notas privadas.
 - **Interfaz:** cada fila de «Entrenadores» abre la ficha (`#trainers/<id>`), con tarjetas, los alumnos que necesitan atención y el resto plegado.
+
+## Actividad de los alumnos (US-029)
+
+- **Sin período:** muestra el estado de hoy. «Cuántos entrenaron en el período» ya lo da Asistencia («Alumnos distintos»).
+- **Criterios:** activo = entrenó en los últimos 7 días; inactivo = entrenó alguna vez pero no en los últimos 7 días; en riesgo de abandono = 14 días o más sin entrenar. Se excluyen las cuentas deshabilitadas.
+- **API (administrador):** `GET users/attendance/students`.
+- **Interfaz:** «Asistencia» pasa a «Reportes», con pestañas Asistencia (`#attendance`) y Alumnos (`#student-activity`).
