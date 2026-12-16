@@ -263,6 +263,7 @@ Se implementó lo mínimo indicado entre paréntesis; conviene confirmarlo:
 - **Dónde vive la lógica:** función pura del dominio (`attendance.ts`, `buildAttendanceReport`). El caso de uso `AttendanceMetrics` convierte el primer inicio en hora local.
 - **API (administrador):** `GET users/attendance?from=&to=`.
 - **Interfaz:** «Asistencia» en el inicio del administrador, con selector de fechas y atajos (4 semanas, 3 meses). Muestra los totales, la franja de mayor concurrencia, la tabla semanal con barras y la grilla sombreada por intensidad.
+- **Ocupación (US-027):** el mismo endpoint suma, por día de la semana y franja, el promedio de alumnos distintos entrenando en ese momento (según `started_at` y `ended_at`, dividido por la cantidad de días de ese tipo en el período) y la duración promedio de los entrenamientos finalizados. Un entrenamiento que termina justo a las 10:00 no ocupa la franja 10–12. También por hora (8 a 22) para un gráfico de barras por día de la semana, con la misma escala para todos los días. La grilla por franja queda plegada debajo y alterna entre Ocupación y Llegadas.
 - **Tests:** el helper `test/helpers/tracking-app.cjs` usa por defecto un `routine_id` alto y aleatorio, para no chocar con la restricción de una rutina completada por día.
 
 ## Avisos de vencimiento de programas (etapa 8, US-023)

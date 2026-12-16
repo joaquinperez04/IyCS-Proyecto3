@@ -281,6 +281,15 @@ export class TypeOrmWorkoutRepository extends WorkoutRepository {
     return rows.map((row) => ({ studentId: row.studentId as number, date: row.date as string, firstStartedAt: row.firstStartedAt as Date }));
   }
 
+  async completedVisits(from: string, to: string): Promise<{ studentId: number; date: string; startedAt: Date; endedAt: Date }[]> {
+    const rows: Row[] = await this.db.query(`
+      SELECT w.student_id AS studentId, w.workout_date AS date, w.started_at AS startedAt, w.ended_at AS endedAt
+      FROM workouts w JOIN users u ON u.id = w.student_id AND u.role = 'student'
+      WHERE w.status = 'completed' AND w.ended_at IS NOT NULL AND w.workout_date BETWEEN ? AND ?
+    `, [from, to]);
+    return rows.map((row) => ({ studentId: row.studentId as number, date: row.date as string, startedAt: row.startedAt as Date, endedAt: row.endedAt as Date }));
+  }
+
   private async complete(manager: EntityManager, workoutId: number, endedAt: Date): Promise<void> {
     await manager.query(`
       UPDATE workout_sets s JOIN workout_exercises e ON e.id = s.workout_exercise_id

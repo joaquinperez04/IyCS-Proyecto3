@@ -124,7 +124,18 @@
   .bar { display:block; height:8px; border-radius:4px; background:var(--color-brand); }
   .heat-table td,.heat-table th { text-align:center; }
   .heat-table th:first-child { text-align:left; }
-  .heat-cell { background:color-mix(in srgb,var(--color-brand) calc(var(--heat) * 55%),transparent); }
+  .heat-cell { background:color-mix(in srgb,var(--color-brand) calc(var(--heat) * 92%),transparent); }
+  .heat-cell.heat-strong { color:var(--color-brand-foreground); font-weight:700; }
+  .attendance-heat-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; margin-bottom:10px; }
+  .attendance-details { margin-top:20px; }
+  .occupancy-chart { margin-bottom:8px; }
+  .occupancy-readout { min-height:44px; margin:12px 0 6px; font-size:15px; }
+  .occupancy-plot { position:relative; display:grid; grid-template-columns:repeat(14,1fr); gap:2px; align-items:end; height:200px; padding-top:18px; border-top:1px dashed var(--color-line); border-bottom:1px solid var(--color-edge); }
+  .occupancy-max { position:absolute; top:2px; left:0; font-size:12px; color:var(--color-muted); }
+  .occupancy-bar { display:flex; align-items:flex-end; height:100%; min-height:0; padding:0; border:0; border-radius:0; background:transparent; cursor:pointer; }
+  .occupancy-bar span { display:block; width:100%; height:var(--bar); border-radius:4px 4px 0 0; background:var(--color-brand); opacity:.7; transition:opacity .15s; }
+  .occupancy-bar[aria-pressed="true"] span { opacity:1; }
+  .occupancy-axis { display:grid; grid-template-columns:repeat(14,1fr); gap:2px; padding-top:4px; font-size:12px; color:var(--color-muted); }
   .compliance-value { flex-shrink:0; font-weight:690; font-variant-numeric:tabular-nums; }
   .compliance-value.high { color:var(--color-brand); }
   .compliance-value.low { color:var(--color-danger); }

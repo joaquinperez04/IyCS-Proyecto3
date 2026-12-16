@@ -39,21 +39,44 @@ test('US-022: arma semanas (también vacías) y la grilla de día por franja', a
     { from: '2026-12-07', to: '2026-12-13', attendances: 0, students: 0 },
     { from: '2026-12-14', to: '2026-12-15', attendances: 1, students: 1 },
   ]);
-  assert.deepEqual(report.weekdays.find((day) => day.weekday === 3), { weekday: 3, attendances: 2, slots: [1, 0, 0, 0, 0, 1, 0] });
+  assert.deepEqual([report.weekdays[2].attendances, report.weekdays[2].slots], [2, [1, 0, 0, 0, 0, 1, 0]]);
   assert.deepEqual(report.weekdays.find((day) => day.weekday === 2).slots, [0, 0, 0, 0, 0, 0, 1]);
   assert.equal(report.slots.length, 7);
   const empty = buildAttendanceReport([], { from: '2026-12-14', to: '2026-12-14' });
   assert.deepEqual([empty.attendances, empty.students, empty.weeks.length, empty.weekdays.every((day) => day.attendances === 0)], [0, 0, 1, true]);
 });
 
+test('US-027: la ocupación promedia los alumnos presentes en cada franja según inicio y fin', async () => {
+  const { buildAttendanceReport } = await import('../dist/workouts/domain/attendance.js');
+  // Período de dos lunes (14 y 21/12). Ana entrena de 9 a 11 (ocupa 8–10 y 10–12) y además 10 a 11: cuenta una vez.
+  // Bruno termina justo a las 10 (endHour 9): solo ocupa 8–10.
+  const report = buildAttendanceReport([], { from: '2026-12-14', to: '2026-12-21' }, [
+    { studentId: 1, date: '2026-12-14', startHour: 9, endHour: 10, minutes: 120 },
+    { studentId: 1, date: '2026-12-14', startHour: 10, endHour: 10, minutes: 60 },
+    { studentId: 2, date: '2026-12-21', startHour: 8, endHour: 9, minutes: 90 },
+    { studentId: 3, date: '2026-12-30', startHour: 8, endHour: 9, minutes: 999 },
+  ]);
+  assert.deepEqual(report.weekdays[0].occupancy, [1, 0.5, 0, 0, 0, 0, 0]);
+  // Por hora (8 a 21): Ana 9 y 10 (dos visitas, cuenta una vez), Bruno 8 y 9; dividido por dos lunes.
+  assert.deepEqual(report.weekdays[0].hourly, [0.5, 1, 0.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  assert.ok(report.weekdays.slice(1).every((day) => day.occupancy.every((value) => value === 0)));
+  assert.equal(report.averageMinutes, 90);
+  assert.equal(buildAttendanceReport([], { from: '2026-12-14', to: '2026-12-14' }).averageMinutes, null);
+});
+
 test('US-022: el caso de uso ubica cada asistencia en la franja de su primer inicio', async () => {
   const { AttendanceMetrics } = await import('../dist/workouts/application/attendance-metrics.js');
   const calls = [];
-  const repository = { attendanceStarts: async (...args) => { calls.push(args); return [{ studentId: 1, date: '2026-12-14', firstStartedAt: new Date('2026-12-14T10:00:00.000Z') }]; } };
+  const repository = {
+    attendanceStarts: async (...args) => { calls.push(args); return [{ studentId: 1, date: '2026-12-14', firstStartedAt: new Date('2026-12-14T10:00:00.000Z') }]; },
+    // 07:00 a 09:00 local: el fin se toma un instante antes, así que ocupa solo 8–10.
+    completedVisits: async () => [{ studentId: 1, date: '2026-12-14', startedAt: new Date('2026-12-14T10:00:00.000Z'), endedAt: new Date('2026-12-14T12:00:00.000Z') }],
+  };
   const clock = { today: () => '2026-12-15', hourOf: (instant) => instant.getUTCHours() - 3 };
   const report = await new AttendanceMetrics(repository, clock).report('2026-12-14', '2026-12-15');
   assert.deepEqual(calls, [['2026-12-14', '2026-12-15']]);
   assert.deepEqual(report.weekdays[0].slots, [1, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual([report.weekdays[0].occupancy, report.averageMinutes], [[1, 0, 0, 0, 0, 0, 0], 120]);
 });
 
 test('US-022: HTTP y MySQL cuentan alumno y día una sola vez, solo para el administrador', { timeout: 60000 }, async (t) => {
@@ -76,9 +99,13 @@ test('US-022: HTTP y MySQL cuentan alumno y día una sola vez, solo para el admi
   const report = await response.json();
   assert.deepEqual([report.attendances, report.students], [3, 2]);
   assert.deepEqual(report.weeks.map((week) => [week.from, week.to, week.attendances, week.students]), [['2001-01-01', '2001-01-07', 2, 2], ['2001-01-08', '2001-01-14', 1, 1]]);
-  assert.deepEqual(report.weekdays[0], { weekday: 1, attendances: 2, slots: [1, 0, 0, 0, 0, 1, 0] });
-  assert.deepEqual(report.weekdays[2], { weekday: 3, attendances: 1, slots: [1, 0, 0, 0, 0, 0, 0] });
+  assert.deepEqual([report.weekdays[0].attendances, report.weekdays[0].slots], [2, [1, 0, 0, 0, 0, 1, 0]]);
+  assert.deepEqual([report.weekdays[2].attendances, report.weekdays[2].slots], [1, [1, 0, 0, 0, 0, 0, 0]]);
   assert.equal(report.weekdays[3].attendances, 0);
+  // US-027: Ana 09:30–10:30 y 18:00–19:00; Bruno 19:00–20:00 y el miércoles 07:00–08:00. Dos lunes y dos miércoles.
+  assert.deepEqual(report.weekdays[0].occupancy, [0.5, 0.5, 0, 0, 0, 1, 0]);
+  assert.deepEqual(report.weekdays[2].occupancy, [0.5, 0, 0, 0, 0, 0, 0]);
+  assert.equal(report.averageMinutes, 60);
 
   // Período sin asistencias: el reporte vuelve vacío para que la interfaz lo informe.
   const empty = await (await call('attendance?from=2001-02-05&to=2001-02-11', admin.cookie)).json();

@@ -68,4 +68,6 @@ export abstract class WorkoutRepository {
   abstract closeIdle(idleSince: Date): Promise<number>;
   /** US-022: primer inicio de cada alumno por día entre dos fechas inclusive, solo de entrenamientos finalizados. */
   abstract attendanceStarts(from: string, to: string): Promise<{ studentId: number; date: string; firstStartedAt: Date }[]>;
+  /** US-027: entrenamientos finalizados de alumnos en el período, con inicio y fin. */
+  abstract completedVisits(from: string, to: string): Promise<{ studentId: number; date: string; startedAt: Date; endedAt: Date }[]>;
 }
