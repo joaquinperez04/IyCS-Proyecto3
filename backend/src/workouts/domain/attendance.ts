@@ -11,10 +11,10 @@ export interface Attendance {
   hour: number;
 }
 
-/** Franjas horarias de [from, to) horas. */
+/** Franjas horarias de [from, to) horas, de 2 horas, dentro del horario del gimnasio (8 a 22). */
 export const ATTENDANCE_SLOTS = [
-  { from: 0, to: 6 }, { from: 6, to: 9 }, { from: 9, to: 12 }, { from: 12, to: 15 },
-  { from: 15, to: 18 }, { from: 18, to: 21 }, { from: 21, to: 24 },
+  { from: 8, to: 10 }, { from: 10, to: 12 }, { from: 12, to: 14 }, { from: 14, to: 16 },
+  { from: 16, to: 18 }, { from: 18, to: 20 }, { from: 20, to: 22 },
 ] as const;
 
 export interface AttendancePeriod { from: string; to: string }
@@ -77,8 +77,10 @@ export function parseAttendancePeriod(rawFrom: unknown, rawTo: unknown, today: s
   return { from: from as string, to: to as string };
 }
 
+/** Un inicio fuera del horario (llegó antes de abrir o el reloj difiere) cuenta en la primera o la última franja. */
 export function slotOf(hour: number): number {
-  return ATTENDANCE_SLOTS.findIndex((slot) => hour >= slot.from && hour < slot.to);
+  const slot = ATTENDANCE_SLOTS.findIndex((item) => hour >= item.from && hour < item.to);
+  return slot >= 0 ? slot : hour < ATTENDANCE_SLOTS[0].from ? 0 : ATTENDANCE_SLOTS.length - 1;
 }
 
 /**
