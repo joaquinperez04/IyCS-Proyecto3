@@ -20,10 +20,12 @@ import { TrainerRequestsController } from './presentation/trainer-requests.contr
 import { TrainerAssignmentsController } from './presentation/trainer-assignments.controller.js';
 import { TrainerAccountsController } from './presentation/trainer-accounts.controller.js';
 import { TrainerAccounts } from './application/trainer-accounts.js';
+import { ClockModule } from '../infrastructure/clock/clock.module.js';
+import { Clock } from '../shared/clock.js';
 
 @Module({
   // shortcut: el límite de intentos es por proceso; compartirlo al desplegar varias instancias.
-  imports: [ConfigModule, ThrottlerModule.forRoot([{ ttl: 60_000, limit: 5 }])],
+  imports: [ConfigModule, ClockModule, ThrottlerModule.forRoot([{ ttl: 60_000, limit: 5 }])],
   controllers: [UsersController, SessionController, TrainerRequestsController, TrainerAssignmentsController, TrainerAccountsController],
   exports: [RoleGuard, UserRepository, TrainerRequestRepository],
   providers: [
@@ -61,8 +63,8 @@ import { TrainerAccounts } from './application/trainer-accounts.js';
     },
     {
       provide: TrainerAccounts,
-      inject: [UserRepository],
-      useFactory: (users: UserRepository) => new TrainerAccounts(users),
+      inject: [UserRepository, TrainerRequestRepository, Clock],
+      useFactory: (users: UserRepository, requests: TrainerRequestRepository, clock: Clock) => new TrainerAccounts(users, requests, clock),
     },
     {
       provide: SignIn,

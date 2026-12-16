@@ -1,4 +1,6 @@
-/** US-020: cuentas de entrenadores administradas por el administrador. */
+import { isAssignedStudent, type AssignedStudent } from './assigned-students.ts';
+
+/** US-020: cuentas de entrenadores administradas por el administrador. US-028: con su carga. */
 export interface TrainerAccount {
   id: number;
   firstName: string;
@@ -7,6 +9,15 @@ export interface TrainerAccount {
   availability: string | null;
   disabled: boolean;
   studentCount: number;
+  /** Alumnos que entrenaron en los últimos 7 días. */
+  activeStudents: number;
+  expiredPrograms: number;
+}
+
+/** US-028: ficha del entrenador para el administrador. */
+export interface TrainerDetail extends TrainerAccount {
+  pendingRequests: number;
+  students: AssignedStudent[];
 }
 
 export class TrainerAccountError extends Error {
@@ -26,14 +37,17 @@ export function isTrainerAccount(value: unknown): value is TrainerAccount {
   }
 
   const account = value as Record<string, unknown>;
-  const keys = ['id', 'firstName', 'lastName', 'email', 'availability', 'disabled', 'studentCount'];
+  const keys = ['id', 'firstName', 'lastName', 'email', 'availability', 'disabled', 'studentCount', 'activeStudents', 'expiredPrograms'];
 
   return Object.keys(account).length === keys.length && keys.every(key => Object.hasOwn(account, key)) &&
     isId(account.id) && text(account.firstName, 100) && text(account.lastName, 100) && text(account.email, 254) &&
     (account.availability === null || (typeof account.availability === 'string' && [...account.availability].length <= 255)) &&
     typeof account.disabled === 'boolean' &&
-    typeof account.studentCount === 'number' && Number.isSafeInteger(account.studentCount) && account.studentCount >= 0;
+    isCount(account.studentCount) && isCount(account.activeStudents) && isCount(account.expiredPrograms) &&
+    account.activeStudents <= account.studentCount && account.expiredPrograms <= account.studentCount;
 }
+
+const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 
 function invalid(): never {
   throw new TrainerAccountError('No se pudo confirmar el resultado: la respuesta del servidor no es válida.');
@@ -80,6 +94,27 @@ export async function getTrainerAccounts(signal: AbortSignal): Promise<TrainerAc
   }
 
   return value;
+}
+
+export async function getTrainerDetail(id: number, signal: AbortSignal): Promise<TrainerDetail> {
+  if (!isId(id)) {
+    throw new TrainerAccountError('Seleccioná un entrenador válido.', 404);
+  }
+
+  const value = await request(`/${id}`, 'GET', signal);
+
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    invalid();
+  }
+
+  const { pendingRequests, students, ...account } = value as Record<string, unknown>;
+
+  if (!isTrainerAccount(account) || account.id !== id || !isCount(pendingRequests) ||
+    !Array.isArray(students) || !students.every(isAssignedStudent) || students.length !== account.studentCount) {
+    invalid();
+  }
+
+  return { ...account, pendingRequests, students };
 }
 
 /** Da de baja al entrenador; devuelve cuántas vinculaciones se finalizaron. */

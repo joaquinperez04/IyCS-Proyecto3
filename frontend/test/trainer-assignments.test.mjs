@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { endOwnTrainerAssignment, endStudentAssignment } from '../src/trainers/trainer-assignment.ts';
-import { disableTrainer, getTrainerAccounts, isTrainerAccount } from '../src/trainers/trainer-accounts.ts';
+import { disableTrainer, getTrainerAccounts, getTrainerDetail, isTrainerAccount } from '../src/trainers/trainer-accounts.ts';
 import { signIn } from '../src/auth/session.ts';
 
-const account = { id: 3, firstName: 'Ana', lastName: 'López', email: 'ana@example.test', availability: 'Mañanas', disabled: false, studentCount: 2 };
+const account = { id: 3, firstName: 'Ana', lastName: 'López', email: 'ana@example.test', availability: 'Mañanas', disabled: false, studentCount: 2, activeStudents: 1, expiredPrograms: 0 };
 
 test('US-019: el alumno y el entrenador finalizan la vinculación con DELETE', async t => {
   const mock = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 204 }));
@@ -35,8 +35,8 @@ test('US-019: informa vínculos inexistentes, respuestas inválidas e ids invál
 
 test('US-020: valida estrictamente el listado de entrenadores del administrador', async t => {
   assert.ok(isTrainerAccount(account));
-  assert.ok(isTrainerAccount({ ...account, availability: null, disabled: true, studentCount: 0 }));
-  for (const invalid of [{ ...account, extra: 1 }, { ...account, disabled: 'no' }, { ...account, studentCount: -1 }, { ...account, email: ' ' }, { ...account, id: 0 }, null, []]) {
+  assert.ok(isTrainerAccount({ ...account, availability: null, disabled: true, studentCount: 0, activeStudents: 0 }));
+  for (const invalid of [{ ...account, extra: 1 }, { ...account, disabled: 'no' }, { ...account, studentCount: -1 }, { ...account, activeStudents: 3 }, { ...account, expiredPrograms: undefined }, { ...account, email: ' ' }, { ...account, id: 0 }, null, []]) {
     assert.equal(isTrainerAccount(invalid), false);
   }
   const mock = t.mock.method(globalThis, 'fetch', async () => Response.json([account]));
@@ -70,4 +70,20 @@ test('US-020: da de baja con POST e informa las vinculaciones finalizadas', asyn
 test('US-020: una cuenta dada de baja recibe un mensaje propio al iniciar sesión', async t => {
   t.mock.method(globalThis, 'fetch', async () => Response.json({ message: 'x' }, { status: 403 }));
   await assert.rejects(signIn('ana@example.test', 'Clave123', t.signal), /dada de baja/);
+});
+
+test('US-028: consulta la ficha del entrenador y valida que traiga a todos sus alumnos', async t => {
+  const students = [
+    { id: 7, firstName: 'Bruno', lastName: 'Díaz', activeProgramEnd: '2026-12-01', lastWorkoutDate: '2026-12-15' },
+    { id: 8, firstName: 'Carla', lastName: 'Ruiz', activeProgramEnd: null, lastWorkoutDate: null },
+  ];
+  const detail = { ...account, pendingRequests: 1, students };
+  const mock = t.mock.method(globalThis, 'fetch', async () => Response.json(detail));
+  assert.deepEqual(await getTrainerDetail(3, t.signal), detail);
+  assert.equal(mock.mock.calls[0].arguments[0], 'http://127.0.0.1:3000/users/trainer-accounts/3');
+  for (const value of [{ ...detail, id: 4 }, { ...detail, students: students.slice(1) }, { ...detail, pendingRequests: -1 }]) {
+    t.mock.method(globalThis, 'fetch', async () => Response.json(value));
+    await assert.rejects(getTrainerDetail(3, t.signal), /no es válida/);
+  }
+  await assert.rejects(getTrainerDetail(0, t.signal), /válido/);
 });
