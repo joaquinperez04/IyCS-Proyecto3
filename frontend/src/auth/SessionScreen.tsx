@@ -202,7 +202,8 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
 
   const trainer = user.role === 'trainer';
   const settings = student ? studentRoute.screen === 'settings' : route.screen === 'settings';
-  const form = !settings && (trainer ? isTrainerForm(route) : view === 'create-trainer');
+  // Los formularios del entrenador tienen «Cancelar» y ocultan la barra móvil; «Crear entrenador» no, así que la conserva.
+  const form = !settings && trainer && isTrainerForm(route);
   const home = !settings && (student ? studentRoute.screen === 'home' : trainer ? route.screen === 'home' : view === 'home');
   const destinationLabel = user.role === 'admin' ? 'Crear entrenador' : trainer ? 'Alumnos' : 'Entrenadores';
   const goHome = () => {

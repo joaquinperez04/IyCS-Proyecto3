@@ -25,7 +25,8 @@ test('US-022: el período es opcional, válido y de hasta 366 días', async () =
 test('US-022: arma semanas (también vacías) y la grilla de día por franja', async () => {
   const { buildAttendanceReport, weekdayOf, slotOf } = await import('../dist/workouts/domain/attendance.js');
   assert.deepEqual(['2026-12-14', '2026-12-20', '2026-12-16'].map(weekdayOf), [1, 7, 3]);
-  assert.deepEqual([0, 5, 6, 8, 9, 18, 20, 21, 23].map(slotOf), [0, 0, 1, 1, 2, 5, 5, 6, 6]);
+  // Franjas de 2 horas de 8 a 22; lo que cae fuera del horario va a la primera o la última.
+  assert.deepEqual([0, 7, 8, 9, 10, 12, 18, 19, 20, 21, 22, 23].map(slotOf), [0, 0, 0, 0, 1, 2, 5, 5, 6, 6, 6, 6]);
   // Período de miércoles a martes: la primera y la última semana quedan recortadas.
   const report = buildAttendanceReport([
     { studentId: 1, date: '2026-12-02', hour: 7 }, { studentId: 2, date: '2026-12-02', hour: 19 },
@@ -38,7 +39,7 @@ test('US-022: arma semanas (también vacías) y la grilla de día por franja', a
     { from: '2026-12-07', to: '2026-12-13', attendances: 0, students: 0 },
     { from: '2026-12-14', to: '2026-12-15', attendances: 1, students: 1 },
   ]);
-  assert.deepEqual(report.weekdays.find((day) => day.weekday === 3), { weekday: 3, attendances: 2, slots: [0, 1, 0, 0, 0, 1, 0] });
+  assert.deepEqual(report.weekdays.find((day) => day.weekday === 3), { weekday: 3, attendances: 2, slots: [1, 0, 0, 0, 0, 1, 0] });
   assert.deepEqual(report.weekdays.find((day) => day.weekday === 2).slots, [0, 0, 0, 0, 0, 0, 1]);
   assert.equal(report.slots.length, 7);
   const empty = buildAttendanceReport([], { from: '2026-12-14', to: '2026-12-14' });
@@ -52,7 +53,7 @@ test('US-022: el caso de uso ubica cada asistencia en la franja de su primer ini
   const clock = { today: () => '2026-12-15', hourOf: (instant) => instant.getUTCHours() - 3 };
   const report = await new AttendanceMetrics(repository, clock).report('2026-12-14', '2026-12-15');
   assert.deepEqual(calls, [['2026-12-14', '2026-12-15']]);
-  assert.deepEqual(report.weekdays[0].slots, [0, 1, 0, 0, 0, 0, 0]);
+  assert.deepEqual(report.weekdays[0].slots, [1, 0, 0, 0, 0, 0, 0]);
 });
 
 test('US-022: HTTP y MySQL cuentan alumno y día una sola vez, solo para el administrador', { timeout: 60000 }, async (t) => {
@@ -75,8 +76,8 @@ test('US-022: HTTP y MySQL cuentan alumno y día una sola vez, solo para el admi
   const report = await response.json();
   assert.deepEqual([report.attendances, report.students], [3, 2]);
   assert.deepEqual(report.weeks.map((week) => [week.from, week.to, week.attendances, week.students]), [['2001-01-01', '2001-01-07', 2, 2], ['2001-01-08', '2001-01-14', 1, 1]]);
-  assert.deepEqual(report.weekdays[0], { weekday: 1, attendances: 2, slots: [0, 0, 1, 0, 0, 1, 0] });
-  assert.deepEqual(report.weekdays[2], { weekday: 3, attendances: 1, slots: [0, 1, 0, 0, 0, 0, 0] });
+  assert.deepEqual(report.weekdays[0], { weekday: 1, attendances: 2, slots: [1, 0, 0, 0, 0, 1, 0] });
+  assert.deepEqual(report.weekdays[2], { weekday: 3, attendances: 1, slots: [1, 0, 0, 0, 0, 0, 0] });
   assert.equal(report.weekdays[3].attendances, 0);
 
   // Período sin asistencias: el reporte vuelve vacío para que la interfaz lo informe.
