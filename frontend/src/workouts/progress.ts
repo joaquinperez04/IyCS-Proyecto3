@@ -107,3 +107,67 @@ export function progressChange(entry: ExerciseProgress): { value: number; label:
 
   return { value, label: `${sign}${text} desde el primer entrenamiento` };
 }
+
+/** Métrica que se grafica en la evolución de un ejercicio. */
+export type ProgressMetric = 'weight' | 'oneRepMax' | 'volume' | 'repetitions' | 'duration';
+
+/** Métricas que tienen sentido para el ejercicio: por peso, por repeticiones sin peso o por tiempo. */
+export function progressMetrics(entry: ExerciseProgress): { metric: ProgressMetric; label: string }[] {
+  if (entry.measurementType === 'duration') return [{ metric: 'duration', label: 'Tiempo' }];
+  if (entry.bestWeightKg === null) return [{ metric: 'repetitions', label: 'Repeticiones' }];
+  return [{ metric: 'weight', label: 'Peso máximo' }, { metric: 'oneRepMax', label: '1RM estimado' }, { metric: 'volume', label: 'Volumen' }];
+}
+
+/** Un punto por entrenamiento con dato, del más antiguo al más reciente. */
+export function progressPoints(entry: ExerciseProgress, metric: ProgressMetric): { workoutId: number; date: string; value: number }[] {
+  const pick: Record<ProgressMetric, (session: ExerciseSession) => number | null> = {
+    weight: session => session.maxWeightKg,
+    oneRepMax: session => session.estimatedOneRepMaxKg,
+    volume: session => session.volumeKg,
+    repetitions: session => session.repetitions,
+    duration: session => session.maxDurationSeconds,
+  };
+  return entry.sessions.flatMap(session => {
+    const value = pick[metric](session);
+    return value === null ? [] : [{ workoutId: session.workoutId, date: session.workoutDate, value }];
+  });
+}
+
+export function formatMetric(metric: ProgressMetric, value: number): string {
+  if (metric === 'duration') return formatDuration(value);
+  if (metric === 'repetitions') return value + ' rep.';
+  return formatKg(value);
+}
+
+/** Períodos de la gráfica, en meses; null es todo el historial. */
+export const PROGRESS_RANGES = [
+  { months: 1, label: 'Último mes' }, { months: 3, label: '3 meses' }, { months: 6, label: '6 meses' }, { months: 12, label: '1 año' }, { months: null, label: 'Todo' },
+] as const;
+
+/** Primer día incluido en el período, contando desde hoy (fechas «AAAA-MM-DD»); null si es todo el historial. */
+export function rangeStart(months: number | null, today: string): string | null {
+  if (months === null) return null;
+  const [year, month, day] = today.split('-').map(Number);
+  // Si el mes de destino es más corto (31/3 menos un mes), se usa su último día.
+  const target = new Date(Date.UTC(year, month - 1 - months, 1));
+  const last = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(day, last));
+  return target.toISOString().slice(0, 10);
+}
+
+/** Marcas redondas del eje (pasos de 1, 2, 2,5 o 5 por potencia de 10) que cubren el rango. */
+export function niceTicks(min: number, max: number, count = 4): number[] {
+  if (min === max) {
+    const pad = Math.abs(min) * 0.1 || 1;
+    min -= pad;
+    max += pad;
+  }
+  const raw = (max - min) / count;
+  const power = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map(factor => factor * power).find(candidate => candidate >= raw)!;
+  const start = Math.floor(min / step) * step;
+  const end = Math.ceil(max / step) * step;
+  const ticks: number[] = [];
+  for (let index = 0; start + index * step <= end + step * 1e-9; index++) ticks.push(Math.round((start + index * step) * 1e6) / 1e6);
+  return ticks;
+}

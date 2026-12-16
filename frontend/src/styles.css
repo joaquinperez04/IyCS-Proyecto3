@@ -20,6 +20,8 @@
   --color-header-selected: #315f50;
   --color-selected: #c6d9cc;
   --color-brand-hover: #0e483e;
+  /* Línea de las gráficas: validada contra el fondo (contraste, luminosidad y saturación). */
+  --color-series: #1a7f5a;
   --color-panel-hover: #c6d7cc;
   --color-danger-foreground: #fff5f7;
   --radius-panel:1rem;
@@ -48,6 +50,7 @@
     --color-header-selected: #193b42;
     --color-selected: #193b42;
     --color-brand-hover: #caff91;
+    --color-series: #5cb532;
     --color-panel-hover: #1d3f4b;
     --color-danger-foreground: #301b24;
   }
@@ -147,6 +150,20 @@
   .tabs { display:flex; gap:6px; padding-bottom:16px; border-bottom:1px solid var(--line); }
   .tabs button { min-height:44px; padding:10px 14px; border-radius:10px; color:var(--color-muted); background:transparent; font-size:14px; }
   .tabs button[aria-current] { background:var(--color-selected); color:var(--color-body); }
+  .progress-chart { margin:0 0 20px; }
+  .chart-filters { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; }
+  .chart-metrics { padding-bottom:0; border-bottom:0; flex-wrap:wrap; }
+  .chart-range { width:auto; min-height:36px; padding-block:4px; font-size:13px; }
+  .chart-metrics button { min-height:36px; padding:6px 12px; font-size:13px; }
+  .chart-box { position:relative; min-height:60px; padding:8px 0 0; border-radius:12px; background:var(--color-panel); }
+  .chart-box svg { display:block; touch-action:pan-y; }
+  .chart-empty { margin:0; padding:20px 16px; }
+  .chart-grid line { stroke:var(--line); stroke-width:1; }
+  .chart-grid text,.chart-axis { fill:var(--color-muted); font-size:11px; font-variant-numeric:tabular-nums; }
+  .chart-crosshair { stroke:var(--color-muted); stroke-width:1; }
+  .chart-line { fill:none; stroke:var(--color-series); stroke-width:2; stroke-linejoin:round; stroke-linecap:round; }
+  .chart-dot { fill:var(--color-series); stroke:var(--color-panel); stroke-width:2; }
+  .chart-tooltip { position:absolute; transform:translateX(-50%); padding:4px 10px; border:1px solid var(--color-edge); border-radius:8px; background:var(--color-page); font-size:13px; white-space:nowrap; pointer-events:none; box-shadow:0 4px 12px rgb(0 0 0 / .15); }
   .more-link { margin-top:28px; text-align:center; }
   .more-link button { min-height:44px; color:var(--color-muted); background:transparent; font-size:13px; text-decoration:underline; text-underline-offset:3px; }
   .badge { display:inline-grid; place-items:center; min-width:22px; padding:0 6px; margin-left:6px; border-radius:20px; background:color-mix(in srgb,var(--color-brand) 10%,transparent); color:var(--color-brand); font-size:12px; }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatKg, getWorkoutProgress, isExerciseProgress, progressChange, progressHeadline } from '../src/workouts/progress.ts';
+import { formatKg, formatMetric, getWorkoutProgress, isExerciseProgress, niceTicks, rangeStart, progressChange, progressHeadline, progressMetrics, progressPoints } from '../src/workouts/progress.ts';
 import { parseStudentRoute, studentHref } from '../src/plans/student-navigation.ts';
 
 const session = (data = {}) => ({
@@ -50,4 +50,32 @@ test('US-017: el progreso se abre como listado o como evolución de un ejercicio
   assert.deepEqual(parseStudentRoute('#my-progress/10'), { screen: 'progress', exerciseId: 10 });
   for (const hash of ['#my-progress', '#my-progress/10']) assert.equal(studentHref(parseStudentRoute(hash)), hash);
   for (const hash of ['#my-progress/0', '#my-progress/a', '#my-progress/10/2']) assert.deepEqual(parseStudentRoute(hash), { screen: 'home' });
+});
+
+test('US-017: la gráfica ofrece las métricas del ejercicio y un punto por entrenamiento con dato', () => {
+  assert.deepEqual(progressMetrics(squat).map(option => option.metric), ['weight', 'oneRepMax', 'volume']);
+  assert.deepEqual(progressMetrics({ ...squat, bestWeightKg: null }).map(option => option.metric), ['repetitions']);
+  assert.deepEqual(progressMetrics({ ...squat, measurementType: 'duration' }).map(option => option.metric), ['duration']);
+  const entry = { ...squat, sessions: [session({ workoutId: 1, workoutDate: '2026-12-01', maxWeightKg: 60 }), session({ workoutId: 2, workoutDate: '2026-12-03', maxWeightKg: null })] };
+  assert.deepEqual(progressPoints(entry, 'weight'), [{ workoutId: 1, date: '2026-12-01', value: 60 }]);
+  assert.equal(formatMetric('weight', 62.5), '62,5 kg');
+  assert.equal(formatMetric('repetitions', 12), '12 rep.');
+});
+
+test('US-017: el eje usa marcas redondas que cubren el rango', () => {
+  assert.deepEqual(niceTicks(57.5, 85), [50, 60, 70, 80, 90]);
+  assert.deepEqual(niceTicks(0, 100), [0, 25, 50, 75, 100]);
+  assert.deepEqual(niceTicks(1200, 1800), [1200, 1400, 1600, 1800]);
+  // Un solo valor repetido: el eje se abre alrededor para no dividir por cero.
+  const flat = niceTicks(60, 60);
+  assert.ok(flat.length >= 2 && flat[0] < 60 && flat.at(-1) > 60);
+});
+
+test('US-017: el período de la gráfica cuenta hacia atrás desde hoy', () => {
+  assert.equal(rangeStart(null, '2026-12-15'), null);
+  assert.equal(rangeStart(3, '2026-12-15'), '2026-09-15');
+  assert.equal(rangeStart(12, '2026-12-15'), '2025-12-15');
+  // Cruza de año y ajusta al último día de un mes más corto.
+  assert.equal(rangeStart(1, '2026-01-10'), '2025-12-10');
+  assert.equal(rangeStart(1, '2026-03-31'), '2026-02-28');
 });

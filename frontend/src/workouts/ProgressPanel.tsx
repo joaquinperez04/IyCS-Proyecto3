@@ -3,6 +3,7 @@ import { Icon } from '../ui/Icon.tsx';
 import { formatDuration } from '../plans/routine-exercises.ts';
 import { formatWorkoutDate } from './workouts.ts';
 import { formatKg, progressChange, progressHeadline, type ExerciseProgress } from './progress.ts';
+import { ProgressChart } from './ProgressChart.tsx';
 
 /**
  * US-017: progreso por ejercicio, de solo lectura. Sirve al alumno y al entrenador vinculado (US-008):
@@ -96,6 +97,7 @@ export function ProgressPanel({ title, context, exerciseId, load, onOpen, onBack
             </>}
         </dl>
         {change && <p className={'notice ' + (change.value > 0 ? 'text-brand' : 'muted')}>{change.label}</p>}
+        <ProgressChart key={selected.exerciseId} entry={selected} />
         <div className="table-scroll">
           <table className="progress-table">
             <caption className="sr-only">Evolución de {selected.exerciseName} por entrenamiento</caption>
