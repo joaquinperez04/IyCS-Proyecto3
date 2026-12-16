@@ -73,6 +73,8 @@ export interface WorkoutSummary {
   extraSets: number;
   /** Ejercicios en los que se superó el PR. */
   personalRecords: number;
+  /** US-008: comentarios del alumno (el general y los de cada ejercicio). */
+  comments: number;
 }
 
 export interface WorkoutsToday {
@@ -203,12 +205,12 @@ const isTotal = (value: unknown): value is number => typeof value === 'number' &
 export function isWorkoutSummary(value: unknown): value is WorkoutSummary {
   return isRecordWithKeys(value, [
     'id', 'programId', 'routineId', 'routineName', 'routinePosition', 'status', 'workoutDate', 'startedAt', 'endedAt',
-    'durationSeconds', 'doneSets', 'prescribedSets', 'extraSets', 'personalRecords',
+    'durationSeconds', 'doneSets', 'prescribedSets', 'extraSets', 'personalRecords', 'comments',
   ]) &&
     isId(value.id) && isId(value.programId) && isId(value.routineId) && typeof value.routineName === 'string' &&
     isCount(value.routinePosition) && value.status === 'completed' &&
     isDate(value.workoutDate) && isInstant(value.startedAt) && isInstant(value.endedAt) && isTotal(value.durationSeconds) &&
-    isTotal(value.doneSets) && isTotal(value.prescribedSets) && isTotal(value.extraSets) && isTotal(value.personalRecords) && value.doneSets <= value.prescribedSets;
+    isTotal(value.doneSets) && isTotal(value.prescribedSets) && isTotal(value.extraSets) && isTotal(value.personalRecords) && isTotal(value.comments) && value.doneSets <= value.prescribedSets;
 }
 
 function isWorkoutsToday(value: unknown): value is WorkoutsToday {

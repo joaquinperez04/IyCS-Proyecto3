@@ -38,7 +38,7 @@ test('US-016: HTTP y MySQL listan solo los entrenamientos cerrados propios, con 
     exercises: [
       { exerciseId: squat, name: 'Sentadilla', setCount: 3, recommendedRepetitions: 8, recommendedWeightKg: 60,
         sets: [{ repetitions: 8, weightKg: 60 }, { repetitions: 7, weightKg: 60 }, { status: 'not_done' }, { repetitions: 5, weightKg: 50 }] },
-      { exerciseId: plank, name: 'Plancha', measurementType: 'duration', setCount: 1, recommendedDurationSeconds: 45, sets: [{ durationSeconds: 50 }] },
+      { exerciseId: plank, name: 'Plancha', measurementType: 'duration', setCount: 1, recommendedDurationSeconds: 45, sets: [{ durationSeconds: 50 }], comment: 'Me costó' },
     ],
   });
   const newer = await workout(student, finished.program, {
@@ -58,8 +58,10 @@ test('US-016: HTTP y MySQL listan solo los entrenamientos cerrados propios, con 
   assert.deepEqual(history[1], {
     id: older, programId: finished.program, routineId: 1, routineName: 'Día A', routinePosition: 1, status: 'completed',
     workoutDate: '2026-02-10', startedAt: '2026-02-10T13:00:00.000Z', endedAt: '2026-02-10T14:05:30.000Z', durationSeconds: 3930,
-    doneSets: 3, prescribedSets: 4, extraSets: 1, personalRecords: 0,
+    doneSets: 3, prescribedSets: 4, extraSets: 1, personalRecords: 0, comments: 2,
   });
+  // US-008: el general y el de la plancha; el más nuevo no tiene comentarios.
+  assert.equal(history[0].comments, 0);
   // PR: 65 kg supera los 60 kg del entrenamiento anterior; el primero no tenía marca previa.
   assert.equal(history[0].personalRecords, 1);
   assert.equal((await (await call(`me/workouts/${newer}`, student.cookie)).json()).exercises[0].previousBestWeightKg, 60);

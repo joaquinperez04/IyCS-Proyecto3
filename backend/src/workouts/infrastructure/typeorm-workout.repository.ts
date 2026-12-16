@@ -160,7 +160,8 @@ export class TypeOrmWorkoutRepository extends WorkoutRepository {
     const rows: Row[] = await this.db.query(`
       SELECT w.id, w.program_id AS programId, w.routine_id AS routineId, w.routine_name AS routineName,
              w.routine_position AS routinePosition, w.status, w.workout_date AS workoutDate, w.started_at AS startedAt, w.ended_at AS endedAt,
-             COALESCE(c.doneSets, 0) AS doneSets, COALESCE(c.prescribedSets, 0) AS prescribedSets, COALESCE(c.extraSets, 0) AS extraSets
+             COALESCE(c.doneSets, 0) AS doneSets, COALESCE(c.prescribedSets, 0) AS prescribedSets, COALESCE(c.extraSets, 0) AS extraSets,
+             (w.comment IS NOT NULL) + (SELECT COUNT(*) FROM workout_exercises ce WHERE ce.workout_id = w.id AND ce.comment IS NOT NULL) AS comments
       FROM workouts w
       LEFT JOIN (
         SELECT e.workout_id,
@@ -181,6 +182,7 @@ export class TypeOrmWorkoutRepository extends WorkoutRepository {
         status: row.status as WorkoutSummary['status'], workoutDate: row.workoutDate as string,
         startedAt: startedAt.toISOString(), endedAt: endedAt.toISOString(), durationSeconds: durationSeconds(startedAt, endedAt) ?? 0,
         doneSets: Number(row.doneSets), prescribedSets: Number(row.prescribedSets), extraSets: Number(row.extraSets),
+        comments: Number(row.comments),
       };
     });
   }

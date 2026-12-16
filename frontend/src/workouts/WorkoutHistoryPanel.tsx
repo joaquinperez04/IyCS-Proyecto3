@@ -65,6 +65,7 @@ export function WorkoutHistoryPanel({ title, context, load, onOpen, onBack, back
                 {entry.doneSets} de {entry.prescribedSets} series
                 {entry.extraSets > 0 && ` · ${entry.extraSets} ${entry.extraSets === 1 ? 'adicional' : 'adicionales'}`} · Duración {formatElapsed(entry.durationSeconds)}
                 {entry.personalRecords > 0 && <> · <span className="pr-badge">{entry.personalRecords} PR</span></>}
+                {entry.comments > 0 && <> · <span className="comment-badge"><Icon name="comment" />{entry.comments === 1 ? '1 comentario' : `${entry.comments} comentarios`}</span></>}
               </span>
             </span>
             <span className="status-label">{workoutStatusLabel[entry.status]}</span>

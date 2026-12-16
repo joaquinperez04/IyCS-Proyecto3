@@ -10,7 +10,8 @@ import { Icon } from '../ui/Icon.tsx';
 type Editing = { exercise: Exercise | null } | null;
 
 /** Gestión del catálogo por el administrador: consulta, alta, modificación y baja. */
-export function ExerciseCatalogPanel({ onBusyChange }: { onBusyChange: (busy: boolean) => void }) {
+/** US-018: gestión del catálogo (administrador). Con `readOnly`, US-025: el entrenador lo consulta y ve cómo se hace cada ejercicio. */
+export function ExerciseCatalogPanel({ onBusyChange, readOnly = false }: { onBusyChange: (busy: boolean) => void; readOnly?: boolean }) {
   const [filters, setFilters] = useState<ExerciseFilters>({ q: '', bodyPart: '', equipment: '', offset: 0 });
   const [page, setPage] = useState<ExercisePage | null>(null);
   const [loading, setLoading] = useState(true),
@@ -139,7 +140,7 @@ export function ExerciseCatalogPanel({ onBusyChange }: { onBusyChange: (busy: bo
   return <section>
     <header className="page-head">
       <h1 id="page-title" tabIndex={-1}>Catálogo de ejercicios</h1>
-      <button type="button" className="primary" disabled={saving} onClick={() => open(null)}><Icon name="plus" />Nuevo ejercicio</button>
+      {!readOnly && <button type="button" className="primary" disabled={saving} onClick={() => open(null)}><Icon name="plus" />Nuevo ejercicio</button>}
     </header>
     {notice && <p role="status" className="notice text-brand">{notice}</p>}
     <section aria-label="Catálogo de ejercicios" aria-busy={loading}>
@@ -193,7 +194,7 @@ export function ExerciseCatalogPanel({ onBusyChange }: { onBusyChange: (busy: bo
                 <span className="row-title">{exercise.name}</span>
                 <span className="row-meta">{exercise.bodyPart} · {exercise.target} · {exercise.equipment}</span>
               </span>
-              <span className="catalog-add" aria-label="Editar"><Icon name="edit" /></span>
+              <span className="catalog-add" aria-label={readOnly ? 'Ver cómo se hace' : 'Editar'}><Icon name={readOnly ? 'info' : 'edit'} /></span>
             </button>
           </li>)}
         </ul>}
@@ -215,10 +216,17 @@ export function ExerciseCatalogPanel({ onBusyChange }: { onBusyChange: (busy: bo
     </section>
     <Dialog
       open={editing !== null}
-      title={editing?.exercise ? 'Editar ejercicio' : 'Nuevo ejercicio'}
+      title={readOnly ? editing?.exercise?.name ?? '' : editing?.exercise ? 'Editar ejercicio' : 'Nuevo ejercicio'}
       busy={saving}
       onClose={closeDialog}
     >
+      {readOnly && editing?.exercise ? <>
+        <p className="exercise-tags">{[editing.exercise.bodyPart, editing.exercise.target, editing.exercise.equipment].filter(Boolean).join(' · ')}</p>
+        <p className="how-to">{editing.exercise.instructions || 'Este ejercicio no tiene instrucciones cargadas.'}</p>
+        <div className="form-actions">
+          <button type="button" className="primary" onClick={closeDialog}>Cerrar</button>
+        </div>
+      </> : <>
       <form noValidate onSubmit={submit}>
         <div className="form-fields">
         {exerciseFields.map(field => {
@@ -262,6 +270,7 @@ export function ExerciseCatalogPanel({ onBusyChange }: { onBusyChange: (busy: bo
             </>
             : <button type="button" className="text-button danger" disabled={saving} onClick={() => setConfirmDelete(true)}>Eliminar ejercicio</button>}
         </div>}
+      </>}
     </Dialog>
   </section>;
 }

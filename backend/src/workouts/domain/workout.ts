@@ -78,6 +78,8 @@ export interface WorkoutSummary {
   extraSets: number;
   /** Ejercicios en los que se superó el PR. */
   personalRecords: number;
+  /** US-008: comentarios del alumno, el general y los de cada ejercicio, para destacarlos. */
+  comments: number;
 }
 
 /** Ejercicio de la rutina de origen, con lo necesario para copiar su prescripción. */
