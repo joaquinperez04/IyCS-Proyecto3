@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { endStudentAssignment } from './trainer-assignment.ts';
 import type { AssignedStudent } from './assigned-students.ts';
 import { Dialog } from '../ui/Dialog.tsx';
+import { Icon } from '../ui/Icon.tsx';
 
 /** US-019: el entrenador finaliza la vinculación con un alumno y pierde el acceso a sus datos. */
 export function EndStudentAssignment({ student, onEnded, onBusyChange }: {
@@ -48,7 +49,7 @@ export function EndStudentAssignment({ student, onEnded, onBusyChange }: {
   }
 
   return <>
-    <button type="button" className="secondary" onClick={() => { setError(''); setOpen(true); }}>Finalizar vinculación</button>
+    <button type="button" className="text-button danger" onClick={() => { setError(''); setOpen(true); }}><Icon name="exit" />Finalizar vinculación</button>
     <Dialog open={open} title="Finalizar vinculación" busy={busy} onClose={() => setOpen(false)}>
       <p>¿Finalizar la vinculación con {name}?</p>
       <p className="muted small">Vas a dejar de ver su plan, sus programas y su progreso. El alumno conserva toda su información.</p>

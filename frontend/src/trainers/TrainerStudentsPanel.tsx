@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { getAssignedStudents, type AssignedStudent } from './assigned-students.ts';
+import { getAssignedStudents, studentStatus, type AssignedStudent } from './assigned-students.ts';
+import { localToday } from '../plans/training-programs.ts';
 import { TrainerRequestsPanel } from './TrainerRequestsPanel.tsx';
 import { StudentPlansPanel } from '../plans/StudentPlansPanel.tsx';
 import { EndStudentAssignment } from './EndStudentAssignment.tsx';
@@ -137,7 +138,10 @@ export function TrainerStudentsPanel({ route, onNavigate, onBusyChange }: {
                 {student.firstName.slice(0, 1)}
                 {student.lastName.slice(0, 1)}
               </span>
-              <span className="row-copy"><span className="row-title">{student.firstName} {student.lastName}</span></span>
+              <span className="row-copy">
+                <span className="row-title">{student.firstName} {student.lastName}</span>
+                {(status => <span className={'row-meta' + (status.attention ? ' student-attention' : '')}>{status.program} · {status.workout}</span>)(studentStatus(student, localToday()))}
+              </span>
               <Icon name="chevron" />
             </button>
           </li>)}

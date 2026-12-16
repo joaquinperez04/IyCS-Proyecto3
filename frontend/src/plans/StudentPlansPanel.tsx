@@ -13,6 +13,11 @@ import { getStudentProgress, getStudentWorkout, getStudentWorkouts } from '../tr
 import { CompliancePanel } from '../trainers/CompliancePanel.tsx';
 import { StudentNotesPanel } from '../trainers/StudentNotesPanel.tsx';
 
+type StudentTab = 'plan' | 'tracking' | 'notes';
+const studentTabs: [StudentTab, string][] = [['plan', 'Plan'], ['tracking', 'Seguimiento'], ['notes', 'Notas']];
+/** Pestaña elegida por alumno: al volver de una pantalla de seguimiento se mantiene. */
+const lastTab = new Map<number, StudentTab>();
+
 export function StudentPlansPanel({ student, route, onNavigate, onBusyChange, headerAction }: {
   student: AssignedStudent;
   route: TrainerRoute;
@@ -196,6 +201,9 @@ export function StudentPlansPanel({ student, route, onNavigate, onBusyChange, he
     deleting = route.screen === 'delete-plan',
     overview = route.screen === 'student';
   const studentName = student.firstName + ' ' + student.lastName;
+  const [tab, setTab] = useState<StudentTab>(() => lastTab.get(student.id) ?? 'plan');
+  const planTab = !overview || tab === 'plan';
+  const chooseTab = (next: StudentTab) => { lastTab.set(student.id, next); setTab(next); };
 
   // US-008: entrenamientos realizados y progreso del alumno, en solo lectura. No dependen del plan actual.
   if (route.screen === 'workouts') {
@@ -272,19 +280,12 @@ export function StudentPlansPanel({ student, route, onNavigate, onBusyChange, he
             <h1 id="page-title" tabIndex={-1}>{form ? editingId === null ? 'Crear plan' : 'Editar plan' : deleting ? 'Eliminar plan' : studentName}</h1>
             {(form || deleting) && <p className="context">{studentName}</p>}
           </div>
-          {overview &&
-            <div className="form-actions">
-              <button type="button" className="secondary" onClick={() => onNavigate({ screen: 'history', studentId: student.id })}>Historial</button>
-              {headerAction}
-            </div>}
         </header>
         {overview &&
-          <nav aria-label="Seguimiento del alumno" className="tracking-links">
-            <button type="button" className="secondary" onClick={() => onNavigate({ screen: 'workouts', studentId: student.id })}>Entrenamientos realizados</button>
-            <button type="button" className="secondary" onClick={() => onNavigate({ screen: 'progress', studentId: student.id })}>Progreso</button>
-            <button type="button" className="secondary" onClick={() => onNavigate({ screen: 'compliance', studentId: student.id })}>Cumplimiento</button>
+          <nav className="tabs student-tabs" aria-label="Secciones del alumno">
+            {studentTabs.map(([value, label]) =>
+              <button key={value} type="button" aria-current={tab === value ? 'page' : undefined} onClick={() => chooseTab(value)}>{label}</button>)}
           </nav>}
-        {overview && <StudentNotesPanel studentId={student.id} onBusyChange={onBusyChange} />}
       </>}
     {loading && plans === null && <p role="status" className="notice muted">Consultando plan…</p>}
     {loadError &&
@@ -299,7 +300,7 @@ export function StudentPlansPanel({ student, route, onNavigate, onBusyChange, he
       </div>}
     {message && (overview || form || deleting) &&
       <p role={failed ? 'alert' : 'status'} className={'notice ' + (failed ? 'text-danger' : 'text-brand')}>{message}</p>}
-    {overview && plan &&
+    {overview && planTab && plan &&
       <div className="plan-summary">
         <p className="section-label">Plan de entrenamiento</p>
         <div className="plan-heading">
@@ -325,7 +326,7 @@ export function StudentPlansPanel({ student, route, onNavigate, onBusyChange, he
           >Eliminar plan</button>
         </details>
       </div>}
-    {!form && !deleting && !loading && plans?.length === 0 &&
+    {planTab && !form && !deleting && !loading && plans?.length === 0 &&
       <div className="empty">
         <h2>Sin plan de entrenamiento</h2>
         <p>Creá un plan para organizar el programa y sus rutinas.</p>
@@ -398,7 +399,7 @@ export function StudentPlansPanel({ student, route, onNavigate, onBusyChange, he
           </button>
         </div>
       </div>}
-    {!form && !deleting && plan &&
+    {planTab && !form && !deleting && plan &&
       <TrainingProgramPanel
         key={plan.id}
         studentId={student.id}
@@ -409,5 +410,24 @@ export function StudentPlansPanel({ student, route, onNavigate, onBusyChange, he
         onNavigate={onNavigate}
         onSavingChange={onBusyChange}
       />}
+    {overview && tab === 'tracking' &&
+      <ul className="list" aria-label="Seguimiento del alumno">
+        {([
+          ['workouts', 'Entrenamientos realizados', 'Lo que registró en cada sesión, con sus comentarios'],
+          ['progress', 'Progreso', 'Evolución del peso y las repeticiones por ejercicio'],
+          ['compliance', 'Cumplimiento', 'Lo realizado frente a lo prescrito'],
+          ['history', 'Historial de programas', 'Programas anteriores, incluso de planes eliminados'],
+        ] as const).map(([screen, title, meta]) => <li key={screen}>
+          <button type="button" className="routine-row" onClick={() => onNavigate({ screen, studentId: student.id })}>
+            <span className="row-copy">
+              <span className="row-title">{title}</span>
+              <span className="row-meta">{meta}</span>
+            </span>
+            <Icon name="chevron" />
+          </button>
+        </li>)}
+      </ul>}
+    {overview && tab === 'notes' && <StudentNotesPanel studentId={student.id} onBusyChange={onBusyChange} />}
+    {overview && headerAction && <div className="danger-zone">{headerAction}</div>}
   </section>;
 }

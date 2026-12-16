@@ -42,6 +42,16 @@ function isDate(value: unknown): value is string {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
+/** Fecha de hoy en la zona horaria del navegador, como YYYY-MM-DD. */
+export const localToday = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+/** Cuánto le queda al programa activo, por ejemplo «Faltan 5 días», «Termina hoy» o «Venció hace 2 días». */
+export function remainingLabel(endDate: string, today: string): string {
+  const days = Math.round((Date.parse(endDate + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 86_400_000);
+  if (days < 0) return days === -1 ? 'Venció ayer' : `Venció hace ${-days} días`;
+  return days === 0 ? 'Termina hoy' : days === 1 ? 'Termina mañana' : `Faltan ${days} días`;
+}
+
 export function parseProgramDate(value: string): string {
   const text = value.trim();
   const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text) ?? /^(\d{2})(\d{2})(\d{4})$/.exec(text);

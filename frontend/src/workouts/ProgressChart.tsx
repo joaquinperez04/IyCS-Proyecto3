@@ -1,12 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { formatMetric, niceTicks, PROGRESS_RANGES, progressMetrics, progressPoints, rangeStart, type ExerciseProgress, type ProgressMetric } from './progress.ts';
+import { localToday } from '../plans/training-programs.ts';
 
 const HEIGHT = 200;
 const MARGIN = { top: 16, right: 16, bottom: 28, left: 52 };
 const shortDate = new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const dateLabel = (date: string) => shortDate.format(new Date(date + 'T00:00:00Z'));
 // Fecha local de hoy, como las fechas de los entrenamientos.
-const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 // Con más puntos la línea sola se lee mejor; el punto aparece al pasar el puntero.
 const MAX_DOTS = 30;
 
@@ -30,7 +30,7 @@ export function ProgressChart({ entry }: { entry: ExerciseProgress }) {
   }, []);
 
   const current = metrics.find(option => option.metric === metric) ?? metrics[0];
-  const from = rangeStart(months, today());
+  const from = rangeStart(months, localToday());
   const points = progressPoints(entry, current.metric).filter(point => from === null || point.date >= from);
   const ticks = points.length ? niceTicks(Math.min(...points.map(point => point.value)), Math.max(...points.map(point => point.value))) : [];
   const [low, high] = [ticks[0], ticks[ticks.length - 1]];

@@ -1,8 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { getAssignedStudents } from '../src/trainers/assigned-students.ts';
+import { getAssignedStudents, studentStatus } from '../src/trainers/assigned-students.ts';
 
-const student = { id: 1, firstName: 'Alumno', lastName: 'Prueba' };
+const student = { id: 1, firstName: 'Alumno', lastName: 'Prueba', activeProgramEnd: '2026-12-22', lastWorkoutDate: null };
+
+test('estado del alumno en «Mis alumnos»', () => {
+  assert.deepEqual(studentStatus({ activeProgramEnd: '2026-12-22', lastWorkoutDate: '2026-12-14' }, '2026-12-16'), { program: 'Programa hasta el 22/12/2026', workout: 'Entrenó hace 2 días', attention: false });
+  assert.deepEqual(studentStatus({ activeProgramEnd: '2026-12-22', lastWorkoutDate: '2026-12-16' }, '2026-12-16').workout, 'Entrenó hoy');
+  assert.equal(studentStatus({ activeProgramEnd: '2026-12-22', lastWorkoutDate: '2026-12-15' }, '2026-12-16').workout, 'Entrenó ayer');
+  assert.equal(studentStatus({ activeProgramEnd: '2026-12-22', lastWorkoutDate: '2026-12-09' }, '2026-12-16').attention, true);
+  assert.deepEqual(studentStatus({ activeProgramEnd: null, lastWorkoutDate: null }, '2026-12-16'), { program: 'Sin programa activo', workout: 'Todavía no entrenó', attention: true });
+});
 
 test('consulta alumnos con la sesión sin enviar una identidad de entrenador elegida en la pantalla', async (t) => {
   const mock = t.mock.method(globalThis, 'fetch', async () => Response.json([student]));
@@ -29,6 +37,7 @@ test('distingue sesión vencida, falta de permisos y fallos sin exponer mensajes
 test('rechaza respuestas incompletas, tipos incorrectos y datos privados', async (t) => {
   for (const body of [null, {}, [null], [{}], [{ ...student, id: '1' }], [{ ...student, id: 0 }], [{ ...student, id: 4_294_967_296 }],
     [{ ...student, firstName: ' ' }], [{ ...student, lastName: 2 }], [{ ...student, firstName: 'a'.repeat(101) }],
+    [{ ...student, activeProgramEnd: 'mañana' }], [{ ...student, lastWorkoutDate: undefined }],
     ...['email', 'password', 'passwordHash', 'role'].map((field) => [{ ...student, [field]: 'privado' }])]) {
     t.mock.method(globalThis, 'fetch', async () => Response.json(body));
     await assert.rejects(getAssignedStudents(t.signal), /respuesta del servidor no es válida/);

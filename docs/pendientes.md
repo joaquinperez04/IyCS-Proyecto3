@@ -14,7 +14,7 @@ Lista de trabajo pendiente. Cada punto se borra al resolverlo; si al resolverlo 
 
 ### Frontend
 
-- **Programas del entrenador:** separarlos por estado (activo, inactivos, finalizados). Hoy salen en una sola lista y el programa vigente se pierde entre los demás.
+- ✅ **Programas del entrenador:** separarlos por estado (activo, inactivos, finalizados). Hoy salen en una sola lista y el programa vigente se pierde entre los demás.
 - **Navegación del administrador:** sus pantallas no se guardan en la dirección (`#…`), así que al recargar vuelve al inicio, y «Asistencia» no figura en el menú lateral.
 - **Avisos del entrenador:** funcionan, pero cuesta entender qué se está leyendo. Rediseñar la lista (agrupar por tipo, títulos más claros).
 - **Jerarquía de las pantallas:** el diseño no deja claro qué es lo principal de cada página.

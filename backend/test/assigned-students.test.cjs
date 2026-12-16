@@ -7,9 +7,9 @@ test('la consulta usa el entrenador recibido y devuelve solo la identidad públi
   const calls = [];
   const list = new ListAssignedStudents({ findAssignedByTrainer: async (id) => {
     calls.push(id);
-    return [{ id: 8, firstName: 'Alumno', lastName: 'Prueba', email: 'privado@example.test', passwordHash: 'no devolver' }];
+    return [{ id: 8, firstName: 'Alumno', lastName: 'Prueba', email: 'privado@example.test', passwordHash: 'no devolver', activeProgramEnd: '2026-12-31', lastWorkoutDate: null }];
   } });
-  assert.deepEqual(await list.execute(4), [{ id: 8, firstName: 'Alumno', lastName: 'Prueba' }]);
+  assert.deepEqual(await list.execute(4), [{ id: 8, firstName: 'Alumno', lastName: 'Prueba', activeProgramEnd: '2026-12-31', lastWorkoutDate: null }]);
   assert.deepEqual(calls, [4]);
   assert.deepEqual(await new ListAssignedStudents({ findAssignedByTrainer: async () => [] }).execute(4), []);
 });
@@ -78,7 +78,7 @@ test('HTTP y MySQL muestran solo alumnos vinculados al entrenador de la sesión'
   const firstRequest = await response.json();
   assert.deepEqual(await (await call('students', trainerCookie)).json(), []);
   assert.equal((await call(`trainer-requests/${firstRequest.id}/accept`, trainerCookie, 'POST')).status, 204);
-  const publicStudent = (account) => ({ id: account.id, firstName: account.firstName, lastName: account.lastName });
+  const publicStudent = (account) => ({ id: account.id, firstName: account.firstName, lastName: account.lastName, activeProgramEnd: null, lastWorkoutDate: null });
   assert.deepEqual(await (await call('students', trainerCookie)).json(), [publicStudent(student)]);
 
   const requests = app.get(TrainerRequests);

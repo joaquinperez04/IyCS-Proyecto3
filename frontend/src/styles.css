@@ -113,7 +113,6 @@
   .section-head:first-child { margin-top:0; }
   .section-head .primary { padding-inline:12px; flex-shrink:0; }
   .section-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
-  .tracking-links { display:flex; flex-wrap:wrap; gap:8px; margin:-8px 0 20px; }
   .footnote { margin-top:16px; }
   .expiry-alerts { margin-bottom:24px; }
   .expiry-row.expired .expiry-label { color:var(--color-danger); font-weight:600; }
@@ -343,6 +342,30 @@
   .note-form { margin:0 0 10px; }
   .note-form-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:6px; }
   .note-confirm { margin-top:8px; padding-top:8px; border-top:1px solid var(--color-edge); }
+  /* Ficha del alumno (entrenador): pestañas, programa actual destacado y la acción peligrosa al final. */
+  .student-tabs { margin:-4px 0 20px; }
+  .student-tabs + .plan-summary { padding:16px 18px; margin-bottom:20px; }
+  .student-tabs + .plan-summary .plan-heading { margin-bottom:6px; }
+  .student-tabs + .plan-summary .plan-heading h2 { font-size:20px; }
+  .current-program { display:grid; gap:4px; width:100%; margin:0 0 8px; padding:18px 20px; border:1px solid var(--color-brand); border-left-width:4px; border-radius:14px; background:color-mix(in srgb, var(--color-brand) 8%, var(--color-panel)); color:var(--color-body); text-align:left; }
+  button.current-program:hover:not(:disabled) { background:color-mix(in srgb, var(--color-brand) 14%, var(--color-panel)); }
+  .current-program .section-label { margin:0; }
+  .current-program-name { font-size:21px; font-weight:700; overflow-wrap:anywhere; }
+  .current-program-remaining { margin-top:4px; color:var(--color-brand); font-weight:650; }
+  .current-program-remaining.late { color:var(--color-danger); }
+  .current-program-open { display:inline-flex; align-items:center; gap:4px; justify-self:end; color:var(--color-brand); font-size:14px; font-weight:650; }
+  .current-program-open svg { width:16px; height:16px; }
+  .empty-current { border-color:var(--color-edge); background:var(--color-panel); }
+  .empty-current p { margin:4px 0 8px; }
+  .empty-current .primary { justify-self:start; }
+  .finished-programs { margin-top:20px; }
+  .finished-programs summary { display:flex; align-items:center; gap:6px; min-height:44px; cursor:pointer; list-style:none; font-weight:650; }
+  .finished-programs summary::-webkit-details-marker { display:none; }
+  .finished-programs[open] summary svg { transform:rotate(180deg); }
+  .finished-programs .list { margin-top:6px; }
+  .student-attention { color:var(--color-danger); }
+  .danger-zone { margin-top:40px; padding-top:16px; border-top:1px solid var(--line); }
+  .danger-zone .text-button.danger { border-color:color-mix(in srgb, var(--color-danger) 45%, transparent); }
   /* Reporte: tarjeta flotante centrada, también en celular (no sube desde abajo como los demás diálogos). */
   .exercise-dialog.report-dialog { width:420px; max-width:calc(100% - 32px); max-height:calc(100dvh - 48px); margin:auto; border:1px solid var(--color-edge); border-radius:22px; box-shadow:0 18px 48px rgb(0 0 0 / .35); animation:report-in .22s ease-out; }
   @keyframes report-in { from { opacity:0; transform:translateY(12px) scale(.97); } }
