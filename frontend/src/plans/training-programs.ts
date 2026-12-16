@@ -202,6 +202,16 @@ export async function renewTrainingProgram(studentId: number, planId: number, pr
   return body as unknown as RenewProgramResult;
 }
 
+/** US-010: copia un programa activo o finalizado, con sus rutinas, como programa nuevo del mismo alumno. */
+export async function copyTrainingProgram(studentId: number, planId: number, programId: number, input: TrainingProgramInput, signal: AbortSignal): Promise<{ program: TrainingProgram; routinesWithoutExercises: string[] }> {
+  checkInput(input);
+  const body = await request(programsPath(studentId, planId, programId) + '/copy', 'POST', 201, signal, { name: input.name, startDate: input.startDate, endDate: input.endDate });
+  if (!isRecordWithKeys(body, ['program', 'routinesWithoutExercises']) || !isProgram(body.program, planId) || body.program.id === programId ||
+    !matches(body.program, input) || body.program.status === 'finished' ||
+    !Array.isArray(body.routinesWithoutExercises) || body.routinesWithoutExercises.some((name: unknown) => typeof name !== 'string')) invalidResponse();
+  return body as unknown as { program: TrainingProgram; routinesWithoutExercises: string[] };
+}
+
 export async function deleteTrainingProgram(studentId: number, planId: number, programId: number, signal: AbortSignal): Promise<void> {
   await request(programsPath(studentId, planId, programId), 'DELETE', 204, signal);
 }

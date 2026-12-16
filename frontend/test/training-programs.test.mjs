@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  createTrainingProgram, updateTrainingProgram, finishTrainingProgram, renewTrainingProgram, deleteTrainingProgram, getTrainingPrograms,
+  createTrainingProgram, updateTrainingProgram, finishTrainingProgram, renewTrainingProgram, copyTrainingProgram, deleteTrainingProgram, getTrainingPrograms,
   getProgramHistory, getProgramHistoryDetail, getTrainingProgramFieldErrors, parseProgramDate, formatProgramDate, programStatusLabel, historyLabel,
 } from '../src/plans/training-programs.ts';
 
@@ -98,6 +98,18 @@ test('finalizar, renovar y eliminar usan sus rutas y confirman el estado resulta
     t.mock.method(globalThis, 'fetch', async () => Response.json(body, { status: 201 }));
     await assert.rejects(renewTrainingProgram(1, 2, 4, { name: 'Nuevo', endDate: '2026-07-01', copyRoutines }, t.signal), /no es válida/);
   }
+
+  // US-010: la copia es un programa nuevo con los datos pedidos; nunca el original ni uno finalizado.
+  const copied = { program: { ...saved, id: 10 }, routinesWithoutExercises: [] };
+  mock = t.mock.method(globalThis, 'fetch', async () => Response.json(copied, { status: 201 }));
+  assert.deepEqual(await copyTrainingProgram(1, 2, 4, input, t.signal), copied);
+  assert.ok(mock.mock.calls[0].arguments[0].endsWith('/programs/4/copy'));
+  assert.deepEqual(JSON.parse(mock.mock.calls[0].arguments[1].body), input);
+  for (const body of [{ ...copied, program: saved }, { ...copied, program: { ...copied.program, status: 'finished' } }, { ...copied, program: { ...copied.program, name: 'Otro' } }, { program: copied.program }]) {
+    t.mock.method(globalThis, 'fetch', async () => Response.json(body, { status: 201 }));
+    await assert.rejects(copyTrainingProgram(1, 2, 4, input, t.signal), /no es válida/);
+  }
+  await assert.rejects(copyTrainingProgram(1, 2, 4, { ...input, endDate: '' }, t.signal), /Revisá los datos/);
 
   mock = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 204 }));
   assert.equal(await deleteTrainingProgram(1, 2, 4, t.signal), undefined);

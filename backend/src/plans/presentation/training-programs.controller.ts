@@ -87,6 +87,14 @@ export class TrainingProgramsController {
     return runProgramOperation(() => this.programs.renew(request.session.userId!, studentId, planId, id, details));
   }
 
+  /** US-010: copiar un programa activo o finalizado al mismo alumno. */
+  @Post(':programId/copy')
+  @RequireRole('trainer')
+  copy(@Param('studentId') rawStudentId: string, @Param('planId') rawPlanId: string, @Param('programId') rawId: string, @Body() body: unknown, @Req() request: Request) {
+    const studentId = parseRouteId(rawStudentId), planId = parseRouteId(rawPlanId), id = parseRouteId(rawId), details = programDetails(body);
+    return runProgramOperation(() => this.programs.copy(request.session.userId!, studentId, planId, id, details));
+  }
+
   @Delete(':programId')
   @HttpCode(204)
   @RequireRole('trainer')
