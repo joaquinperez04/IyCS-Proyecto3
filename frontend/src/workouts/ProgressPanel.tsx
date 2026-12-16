@@ -1,21 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Icon } from '../ui/Icon.tsx';
 import { formatDuration } from '../plans/routine-exercises.ts';
 import { formatWorkoutDate } from './workouts.ts';
 import { formatKg, progressChange, progressHeadline, type ExerciseProgress } from './progress.ts';
+import { ProgressChart } from './ProgressChart.tsx';
 
 /**
  * US-017: progreso por ejercicio, de solo lectura. Sirve al alumno y al entrenador vinculado (US-008):
  * cada uno indica cómo consultar. Sin `exerciseId` lista los ejercicios; con él muestra su evolución.
  */
-export function ProgressPanel({ title, context, exerciseId, load, onOpen, onBack, backLabel }: {
+export function ProgressPanel({ title, context, exerciseId, load, onOpen, onBack, backLabel, tabs }: {
   title: string;
   context: string;
   exerciseId?: number;
   load: (signal: AbortSignal) => Promise<ExerciseProgress[]>;
   onOpen: (exerciseId: number) => void;
-  onBack: () => void;
-  backLabel: string;
+  onBack?: () => void;
+  backLabel?: string;
+  /** Pestañas de la sección, debajo del título. */
+  tabs?: ReactNode;
 }) {
   const [entries, setEntries] = useState<ExerciseProgress[] | null>(null);
   const [loading, setLoading] = useState(true),
@@ -39,13 +42,14 @@ export function ProgressPanel({ title, context, exerciseId, load, onOpen, onBack
   const change = selected ? progressChange(selected) : null;
 
   return <section aria-label="Progreso" aria-busy={loading}>
-    <button type="button" className="back" onClick={onBack}><Icon name="back" />{backLabel}</button>
+    {onBack && <button type="button" className="back" onClick={onBack}><Icon name="back" />{backLabel}</button>}
     <header className="page-head">
       <div>
         <h1 id="page-title" tabIndex={-1}>{selected ? selected.exerciseName : title}</h1>
         <p className="context">{selected ? title + ' · ' + context : context}</p>
       </div>
     </header>
+    {exerciseId === undefined && tabs}
     {loading && <p role="status" className="notice muted">Consultando progreso…</p>}
     {error &&
       <div className="notice">
@@ -93,6 +97,7 @@ export function ProgressPanel({ title, context, exerciseId, load, onOpen, onBack
             </>}
         </dl>
         {change && <p className={'notice ' + (change.value > 0 ? 'text-brand' : 'muted')}>{change.label}</p>}
+        <ProgressChart key={selected.exerciseId} entry={selected} />
         <div className="table-scroll">
           <table className="progress-table">
             <caption className="sr-only">Evolución de {selected.exerciseName} por entrenamiento</caption>

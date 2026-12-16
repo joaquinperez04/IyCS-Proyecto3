@@ -3,8 +3,10 @@ import { TrainerList } from './TrainerList.tsx';
 import { getStudentTrainerState, respondTrainerRequest, type StudentTrainerState } from './trainer-requests.ts';
 import { endOwnTrainerAssignment } from './trainer-assignment.ts';
 
-export function StudentTrainerPanel({ showList, onShowListChange, onCanChooseChange }: {
+export function StudentTrainerPanel({ showList, onShowListChange, onCanChooseChange, place = 'home' }: {
   showList: boolean;
+  /** En el inicio no se muestra el entrenador ya asignado; finalizar la vinculación queda en el perfil. */
+  place?: 'home' | 'profile';
   onShowListChange: (show: boolean) => void;
   onCanChooseChange: (canChoose: boolean) => void;
 }) {
@@ -31,7 +33,8 @@ export function StudentTrainerPanel({ showList, onShowListChange, onCanChooseCha
           setConnection(value);
           onCanChooseChange(value.status === 'unassigned');
 
-          if (value.status !== 'unassigned') {
+          // Solo cierra la lista si estaba abierta: en el inicio o el perfil, avisar navegaría a otra pantalla.
+          if (value.status !== 'unassigned' && showList) {
             onShowListChange(false);
           }
         }
@@ -182,6 +185,10 @@ export function StudentTrainerPanel({ showList, onShowListChange, onCanChooseCha
     );
   }
 
+  if (place === 'home' && connection.status === 'assigned' && !actionMessage) {
+    return null;
+  }
+
   return (
     <section aria-label="Vinculación con entrenador" aria-busy={loading || busy}>
       {connection.status === 'unassigned'
@@ -211,7 +218,7 @@ export function StudentTrainerPanel({ showList, onShowListChange, onCanChooseCha
             </h3>
             <p className="mt-5 text-lg">{connection.trainer.firstName} {connection.trainer.lastName}</p>
             {connection.trainer.availability && <p className="mt-2 whitespace-pre-wrap text-sm text-muted">Horario: {connection.trainer.availability}</p>}
-            {connection.status === 'assigned' &&
+            {connection.status === 'assigned' && place === 'profile' &&
               (
                 <div className="mt-6">
                   {confirmEnd
@@ -239,7 +246,7 @@ export function StudentTrainerPanel({ showList, onShowListChange, onCanChooseCha
                         type="button"
                         onClick={() => { setActionMessage(''); setConfirmEnd(true); }}
                         disabled={busy || loading}
-                        className="min-h-11 w-full cursor-pointer rounded-field bg-panel p-3 text-sm text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-60 sm:w-auto"
+                        className="min-h-11 cursor-pointer text-xs text-muted underline underline-offset-2 hover:text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-60"
                       >Finalizar vinculación</button>
                     )}
                 </div>

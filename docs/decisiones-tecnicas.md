@@ -182,6 +182,21 @@ Se implementó lo mínimo indicado entre paréntesis; conviene confirmarlo:
 - **Músculo, equipamiento e instrucciones:** cada ejercicio del entrenamiento incluye `target`, `equipment` e `instructions`, leídos del catálogo al consultar. «Cómo se hace» (menú ⋮ del ejercicio, también en solo lectura) muestra las instrucciones en un diálogo; el dataset no trae imágenes.
 - **Retomar desde la navegación:** con un entrenamiento en curso aparece un botón circular en el centro de la barra inferior (flotante) y «Retomar entrenamiento» en la lateral. La navegación consulta `me/workouts/today` al cambiar de pantalla.
 
+### Gráficas de progreso
+
+- En el detalle de cada ejercicio, una línea por entrenamiento con la métrica elegida: peso máximo, 1RM estimado o volumen; repeticiones si no lleva peso, tiempo si se mide por tiempo. El eje horizontal respeta las fechas.
+- SVG propio, sin librerías. Al pasar el puntero o el dedo, una guía vertical marca el entrenamiento más cercano; la tabla de abajo sigue teniendo todos los valores.
+- Color de la línea `--color-series` (`#1a7f5a` claro, `#5cb532` oscuro), validado contra cada fondo; el verde de marca claro se leía gris.
+- Período: último mes, 3 meses (por defecto), 6 meses, 1 año o todo, contado desde hoy. Con más de 30 puntos se dibuja solo la línea y el punto aparece al pasar el puntero.
+- Hacen falta dos entrenamientos o más en el período; si no, se explica por qué no hay gráfica. La ve también el entrenador en el seguimiento del alumno.
+
+### Navegación del alumno
+
+- **Barra:** Inicio, el botón circular para retomar (solo con un entrenamiento en curso) y Progreso. «Entrenadores» sale de la barra: si el alumno no tiene entrenador, el inicio muestra la tarjeta para elegirlo.
+- **Progreso** reúne dos pestañas, «Ejercicios» (US-017) y «Entrenamientos» (US-016). Los programas anteriores (US-014) quedan en un enlace chico al final de Progreso.
+- **Perfil** (avatar o engranaje): entrenador y apariencia. «Finalizar vinculación» se muestra solo ahí, como enlace discreto con confirmación; el inicio ya no muestra al entrenador asignado.
+- Repetir una rutina: se puede cualquier día; solo se impide completarla dos veces el mismo día y tener dos entrenamientos en curso.
+
 ### Récords personales (PR)
 
 - **Regla:** hay PR en un ejercicio cuando un entrenamiento finalizado supera el mayor peso de todos los finalizados anteriores (orden por inicio). Las repeticiones no importan, igualar no cuenta y la primera vez que se hace un ejercicio tampoco. Se calcula de las series guardadas; no hay columnas nuevas.
