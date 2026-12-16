@@ -156,6 +156,15 @@ test('los casos de uso aplican el ciclo de vida dentro de la transacción del pl
   assert.deepEqual(plain.routinesWithoutExercises, []);
   assert.equal(repository.state.copies.length, 1);
 
+  // US-010: copiar un programa finalizado o activo crea uno nuevo con sus rutinas; uno inactivo no se copia.
+  await assert.rejects(service.copy(1, 3, 2, next.id, { name: 'C', startDate: '2026-07-01', endDate: '2026-07-31' }), TrainingProgramStateError);
+  await assert.rejects(service.copy(1, 3, 2, renewed.program.id, { name: 'Pisa', startDate: '2026-06-10', endDate: '2026-06-12' }), TrainingProgramOverlapError);
+  await assert.rejects(service.copy(1, 3, 2, 999, { name: 'C', startDate: '2026-07-01', endDate: '2026-07-31' }), TrainingProgramNotFoundError);
+  const copied = await service.copy(1, 3, 2, renewed.program.id, { name: ' Copia ', startDate: '2026-07-01', endDate: '2026-07-31' });
+  assert.deepEqual(copied, { program: { id: copied.program.id, planId: 2, name: 'Copia', startDate: '2026-07-01', endDate: '2026-07-31', status: 'inactive', finishedOn: null }, routinesWithoutExercises: ['Rutina vacía'] });
+  assert.deepEqual(repository.state.copies.at(-1), [renewed.program.id, copied.program.id]);
+  await service.copy(1, 3, 2, plain.program.id, { name: 'Del activo', startDate: '2026-08-01', endDate: '2026-08-31' });
+
   // Eliminar el activo lo retira sin finalizarlo y activa al siguiente en fecha; los inactivos también se eliminan.
   repository.state.rows.push({ ...program(50, '2026-05-05', '2026-05-09'), planId: 2 });
   await service.remove(1, 3, 2, plain.program.id);
@@ -180,7 +189,7 @@ test('el controlador exige campos permitidos, toma el entrenador de la sesión y
   const { TrainingProgramNotFoundError } = await import('../dist/plans/domain/training-routine.js');
   const calls = [], req = { session: { userId: 7 }, query: { trainerId: 9 } };
   const record = (name) => async (...args) => { calls.push([name, ...args]); };
-  const controller = new TrainingProgramsController({ list: record('list'), create: record('create'), update: record('update'), finish: record('finish'), renew: record('renew'), remove: record('remove') });
+  const controller = new TrainingProgramsController({ list: record('list'), create: record('create'), update: record('update'), finish: record('finish'), renew: record('renew'), copy: record('copy'), remove: record('remove') });
   for (const id of ['x', '-1', '0', '1.2', '4294967296']) {
     assert.throws(() => controller.list(id, '2', req), (error) => error.getStatus() === 400);
     assert.throws(() => controller.create('3', id, input, req), (error) => error.getStatus() === 400);
@@ -191,6 +200,7 @@ test('el controlador exige campos permitidos, toma el entrenador de la sesión y
   for (const body of [null, [], {}, { ...input, name: 1 }, { ...input, startDate: null }, { ...input, endDate: [] }, ...['trainerId', 'studentId', 'planId', 'id', 'status', 'active', 'routines', 'finishedOn'].map((field) => ({ ...input, [field]: 1 }))]) {
     assert.throws(() => controller.create('3', '2', body, req), (error) => error.getStatus() === 400);
     assert.throws(() => controller.update('3', '2', '4', body, req), (error) => error.getStatus() === 400);
+    assert.throws(() => controller.copy('3', '2', '4', body, req), (error) => error.getStatus() === 400);
   }
   for (const body of [null, [], {}, { name: 'R' }, { endDate: '2026-06-01' }, { name: 'R', endDate: '2026-06-01', copyRoutines: 'true' }, { name: 'R', endDate: '2026-06-01', startDate: '2026-01-01' }, { name: 'R', endDate: '2026-06-01', status: 'active' }]) {
     assert.throws(() => controller.renew('3', '2', '4', body, req), (error) => error.getStatus() === 400);
@@ -199,9 +209,11 @@ test('el controlador exige campos permitidos, toma el entrenador de la sesión y
   await controller.finish('3', '2', '4', req); await controller.remove('3', '2', '4', req);
   await controller.renew('3', '2', '4', { name: 'R', endDate: '2026-06-01' }, req);
   await controller.renew('3', '2', '4', { name: 'R', endDate: '2026-06-01', copyRoutines: false }, req);
+  await controller.copy('3', '2', '4', input, req);
   assert.deepEqual(calls, [
     ['list', 7, 3, 2], ['create', 7, 3, 2, input], ['update', 7, 3, 2, 4, input], ['finish', 7, 3, 2, 4], ['remove', 7, 3, 2, 4],
     ['renew', 7, 3, 2, 4, { name: 'R', endDate: '2026-06-01', copyRoutines: true }], ['renew', 7, 3, 2, 4, { name: 'R', endDate: '2026-06-01', copyRoutines: false }],
+    ['copy', 7, 3, 2, 4, input],
   ]);
   const overlap = new TrainingProgramOverlapError({ name: 'Otro', startDate: '2026-01-01', endDate: '2026-01-31' });
   for (const [error, status] of [[new PlanAccessError('Sin permiso'), 403], [new TrainingPlanNotFoundError(), 404], [new TrainingProgramNotFoundError(), 404], [new InvalidTrainingProgramError({ endDate: 'Inválida' }), 400], [overlap, 409], [new TrainingProgramStateError('Estado'), 409], [new Error('SQL y credenciales'), 500]]) {

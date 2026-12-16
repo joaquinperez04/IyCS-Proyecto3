@@ -3,7 +3,7 @@ import { TrainingPlans } from './training-plans.js';
 import { TrainingPlanNotFoundError } from '../domain/training-plan.js';
 import {
   assertActive, assertDeletable, assertEditable, assertNoOverlap, createTrainingProgram, programToActivate,
-  validateTrainingProgram, type TrainingProgramInput,
+  TrainingProgramStateError, validateTrainingProgram, type TrainingProgramInput,
 } from '../domain/training-program.js';
 import { TrainingProgramNotFoundError } from '../domain/training-routine.js';
 import {
@@ -13,6 +13,7 @@ import {
 
 export interface RenewTrainingProgramInput { name: string; endDate: string; copyRoutines: boolean }
 export interface RenewedTrainingProgram { previous: SavedTrainingProgram; program: SavedTrainingProgram; routinesWithoutExercises: string[] }
+export interface CopiedTrainingProgram { program: SavedTrainingProgram; routinesWithoutExercises: string[] }
 
 export function publicProgram({ id, planId, name, startDate, endDate, status, finishedOn }: SavedTrainingProgram): SavedTrainingProgram {
   return { id, planId, name, startDate, endDate, status, finishedOn };
@@ -98,6 +99,23 @@ export class TrainingPrograms {
         program: publicProgram(saved),
         routinesWithoutExercises: copied.withoutExercises,
       };
+    });
+  }
+
+  /**
+   * US-010: copia un programa activo o finalizado del mismo plan como programa nuevo, con sus rutinas.
+   * Queda inactivo hasta su fecha, salvo que empiece hoy o antes y el plan no tenga otro activo.
+   */
+  async copy(trainerId: number, studentId: number, planId: number, id: number, input: TrainingProgramInput): Promise<CopiedTrainingProgram> {
+    await this.authorize(trainerId, studentId, planId);
+    const program = createTrainingProgram(planId, input);
+    return this.programs.withPlan(planId, async (transaction) => {
+      const programs = await activateDueProgram(transaction, this.clock);
+      if (this.find(programs, id).status === 'inactive') throw new TrainingProgramStateError('Solo se puede copiar un programa activo o finalizado.');
+      assertNoOverlap(program, programs);
+      const saved = await transaction.insert(program, null);
+      const copied = await transaction.copyRoutines(id, saved.id);
+      return { program: publicProgram(this.find(await activateDueProgram(transaction, this.clock), saved.id)), routinesWithoutExercises: copied.withoutExercises };
     });
   }
 

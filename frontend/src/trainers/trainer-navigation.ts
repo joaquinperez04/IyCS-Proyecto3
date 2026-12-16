@@ -1,7 +1,7 @@
 import type { Exercise } from '../plans/routine-exercises.ts';
 
 export type TrainerScreen = 'home' | 'settings' | 'students' | 'requests' | 'student' | 'plan-form' | 'delete-plan' | 'history' | 'program' | 'program-form' |
-  'renew-program' | 'delete-program' | 'routine' | 'routine-form' | 'catalog' | 'exercise' | 'workouts' | 'progress' | 'compliance' | 'exercises';
+  'renew-program' | 'copy-program' | 'delete-program' | 'routine' | 'routine-form' | 'catalog' | 'exercise' | 'workouts' | 'progress' | 'compliance' | 'exercises';
 export interface TrainerRoute { screen: TrainerScreen; studentId?: number; programId?: number; routineId?: number; entryId?: number; exerciseId?: number; workoutId?: number }
 export type NavigateTrainer = (route: TrainerRoute, exercise?: Exercise) => void;
 
@@ -17,7 +17,7 @@ export function parseTrainerRoute(hash: string): TrainerRoute {
   if (['history', 'program-form'].includes(screen) && studentId && routine === undefined && (program === undefined || programId)) {
     return { screen: screen as TrainerScreen, studentId, ...(programId ? { programId } : {}) };
   }
-  if (['program', 'renew-program', 'delete-program'].includes(screen) && studentId && programId && routine === undefined) return { screen: screen as TrainerScreen, studentId, programId };
+  if (['program', 'renew-program', 'copy-program', 'delete-program'].includes(screen) && studentId && programId && routine === undefined) return { screen: screen as TrainerScreen, studentId, programId };
   if (screen === 'routine-form' && studentId && programId && entry === undefined && (routine === undefined || routineId)) {
     return { screen, studentId, programId, ...(routineId ? { routineId } : {}) };
   }
@@ -52,5 +52,5 @@ export function trainerHref(route: TrainerRoute): string {
 }
 
 export function isTrainerForm(route: TrainerRoute) {
-  return ['plan-form', 'delete-plan', 'program-form', 'renew-program', 'delete-program', 'routine-form'].includes(route.screen);
+  return ['plan-form', 'delete-plan', 'program-form', 'renew-program', 'copy-program', 'delete-program', 'routine-form'].includes(route.screen);
 }

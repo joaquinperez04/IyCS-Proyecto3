@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
-  createTrainingProgram, updateTrainingProgram, finishTrainingProgram, renewTrainingProgram, deleteTrainingProgram, getTrainingPrograms,
+  createTrainingProgram, updateTrainingProgram, finishTrainingProgram, renewTrainingProgram, copyTrainingProgram, deleteTrainingProgram, getTrainingPrograms,
   getTrainingProgramFieldErrors, parseProgramDate, formatProgramDate, programStatusLabel, TrainingProgramError,
   type TrainingProgram, type TrainingProgramFieldErrors,
 } from './training-programs.ts';
@@ -139,7 +139,7 @@ export function TrainingProgramPanel({ studentId, studentName, planId, disabled,
 
   // Al abrir un formulario se cargan los datos una sola vez, para no pisar lo que se está escribiendo al recargar.
   useEffect(() => {
-    if (!['program-form', 'renew-program', 'delete-program'].includes(route.screen)) {
+    if (!['program-form', 'renew-program', 'copy-program', 'delete-program'].includes(route.screen)) {
       opened.current = '';
       setFinishing(false);
 
@@ -158,6 +158,7 @@ export function TrainingProgramPanel({ studentId, studentName, planId, disabled,
     setCopyRoutines(true);
     setInput(route.screen === 'program-form' && program
       ? { name: program.name, startDate: formatProgramDate(program.startDate), endDate: formatProgramDate(program.endDate) }
+      : route.screen === 'copy-program' && program ? { name: program.name + ' (copia)', startDate: '', endDate: '' }
       : { name: '', startDate: '', endDate: '' });
   }, [route.screen, formKey, programs, program]);
 
@@ -221,6 +222,18 @@ export function TrainingProgramPanel({ studentId, studentName, planId, disabled,
 
     if (Object.keys(errors).length) {
       document.getElementById('program-' + Object.keys(errors)[0])?.focus();
+
+      return;
+    }
+
+    if (route.screen === 'copy-program' && program) {
+      void run(signal => copyTrainingProgram(studentId, planId, program.id, values, signal), result => {
+        setMessage(result.program.status === 'active' ? 'Programa copiado y activado.' : 'Programa copiado. Se activará al llegar su fecha de inicio.');
+        if (result.routinesWithoutExercises.length) {
+          setWarning('Estas rutinas se copiaron sin ejercicios y todavía no están listas para entrenar: ' + result.routinesWithoutExercises.join(', ') + '.');
+        }
+        detail(result.program.id);
+      });
 
       return;
     }
@@ -290,7 +303,7 @@ export function TrainingProgramPanel({ studentId, studentName, planId, disabled,
 
   const screen = route.screen;
   const programScreen = ['program', 'routine', 'routine-form', 'catalog', 'exercise'].includes(screen);
-  const formScreen = ['program-form', 'renew-program', 'delete-program'].includes(screen);
+  const formScreen = ['program-form', 'renew-program', 'copy-program', 'delete-program'].includes(screen);
   const missing = route.programId !== undefined && programs !== null && !program && !loading;
   const notice = message && <p role={failed ? 'alert' : 'status'} className={'notice ' + (failed ? 'text-danger' : 'text-brand')}>{message}</p>;
   const loadNotice = <>
@@ -345,10 +358,11 @@ export function TrainingProgramPanel({ studentId, studentName, planId, disabled,
   }
 
   if (formScreen) {
-    const renewing = screen === 'renew-program', deleting = screen === 'delete-program';
-    const title = renewing ? 'Renovar programa' : deleting ? 'Eliminar programa' : editing ? 'Editar programa' : 'Crear programa';
+    const renewing = screen === 'renew-program', deleting = screen === 'delete-program', copying = screen === 'copy-program';
+    const title = renewing ? 'Renovar programa' : deleting ? 'Eliminar programa' : copying ? 'Copiar programa' : editing ? 'Editar programa' : 'Crear programa';
     // Las acciones solo se ofrecen en el estado que las admite; si cambió, se informa en lugar del formulario.
-    const allowed = !program ? !editing && !renewing && !deleting : renewing ? program.status === 'active' : program.status !== 'finished';
+    const allowed = !program ? !editing && !renewing && !deleting && !copying
+      : renewing ? program.status === 'active' : copying ? program.status !== 'inactive' : program.status !== 'finished';
 
     return <section aria-label="Programa de entrenamiento" aria-busy={loading || saving}>
       <button type="button" className="back" disabled={saving} onClick={back}><Icon name="back" />{program ? program.name : studentName}</button>
@@ -362,7 +376,7 @@ export function TrainingProgramPanel({ studentId, studentName, planId, disabled,
       {programs !== null && !allowed &&
         <div className="notice">
           <p role="alert" className="text-danger">
-            {program?.status === 'finished' ? 'El programa está finalizado y es de solo lectura.' : 'Solo se puede renovar el programa activo.'}
+            {copying ? 'Solo se puede copiar un programa activo o finalizado.' : program?.status === 'finished' ? 'El programa está finalizado y es de solo lectura.' : 'Solo se puede renovar el programa activo.'}
           </p>
           <button type="button" className="secondary" onClick={back}>Volver al programa</button>
         </div>}
@@ -423,11 +437,12 @@ export function TrainingProgramPanel({ studentId, studentName, planId, disabled,
               </div>}
           </fieldset>
           {renewing && <p className="notice muted small">«{program?.name}» se finalizará hoy y el nuevo programa comenzará hoy, ya activo.</p>}
+          {copying && <p className="notice muted small">Se copian las rutinas de «{program?.name}» con sus ejercicios, orden y recomendaciones. «{program?.name}» no cambia.</p>}
           {!renewing && !editing && <p className="notice muted small">Se activará al llegar su fecha de inicio, si el plan no tiene otro programa activo.</p>}
           <div className="form-actions">
             <button type="button" className="secondary" disabled={saving} onClick={back}>Cancelar</button>
             <button type="submit" className="primary" disabled={saving || blocked}>
-              {saving ? 'Guardando…' : renewing ? 'Renovar programa' : 'Guardar programa'}
+              {saving ? 'Guardando…' : renewing ? 'Renovar programa' : copying ? 'Copiar programa' : 'Guardar programa'}
             </button>
           </div>
         </form>}
@@ -475,6 +490,10 @@ export function TrainingProgramPanel({ studentId, studentName, planId, disabled,
             <button type="button" className="secondary" disabled={blocked || saving} onClick={() => setFinishing(true)}>Finalizar</button>
             <button type="button" className="primary" disabled={blocked || saving} onClick={() => onNavigate({ screen: 'renew-program', studentId, programId: program.id })}>Renovar</button>
           </div>}
+        {program && program.status !== 'inactive' &&
+          <button type="button" className="text-button" disabled={blocked || saving} onClick={() => onNavigate({ screen: 'copy-program', studentId, programId: program.id })}>
+            Copiar como programa nuevo
+          </button>}
         {program && program.status !== 'finished' &&
           <details className="plan-options">
             <summary><Icon name="down" />Más opciones del programa</summary>
