@@ -8,7 +8,7 @@ Lista de trabajo pendiente. Cada punto se borra al resolverlo; si al resolverlo 
 2. ✅ **US-025 – Catálogo de consulta:** de solo lectura para el entrenador, con búsqueda, filtros y «Cómo se hace». Barra del entrenador: Inicio, Alumnos y Catálogo.
 3. ✅ **US-008 – Comentarios destacados:** que se note en la lista de entrenamientos del alumno cuáles tienen comentarios, y destacarlos en el detalle.
 4. ✅ **US-010 – Copiar un programa:** activo o finalizado, al mismo alumno, como programa inactivo con nombre y período nuevos. Reutiliza la copia de rutinas de «Renovar».
-5. **US-026 – Notas privadas:** lleva migración.
+5. ✅ **US-026 – Notas privadas:** lleva migración.
 
 ## Mejoras
 

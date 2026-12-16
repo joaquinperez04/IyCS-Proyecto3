@@ -11,6 +11,7 @@ import { WorkoutPanel } from '../workouts/WorkoutPanel.tsx';
 import { ProgressPanel } from '../workouts/ProgressPanel.tsx';
 import { getStudentProgress, getStudentWorkout, getStudentWorkouts } from '../trainers/student-tracking.ts';
 import { CompliancePanel } from '../trainers/CompliancePanel.tsx';
+import { StudentNotesPanel } from '../trainers/StudentNotesPanel.tsx';
 
 export function StudentPlansPanel({ student, route, onNavigate, onBusyChange, headerAction }: {
   student: AssignedStudent;
@@ -283,6 +284,7 @@ export function StudentPlansPanel({ student, route, onNavigate, onBusyChange, he
             <button type="button" className="secondary" onClick={() => onNavigate({ screen: 'progress', studentId: student.id })}>Progreso</button>
             <button type="button" className="secondary" onClick={() => onNavigate({ screen: 'compliance', studentId: student.id })}>Cumplimiento</button>
           </nav>}
+        {overview && <StudentNotesPanel studentId={student.id} onBusyChange={onBusyChange} />}
       </>}
     {loading && plans === null && <p role="status" className="notice muted">Consultando plan…</p>}
     {loadError &&

@@ -36,6 +36,7 @@ async function startTrackingApp(t, prefix) {
       }
       if (ids.length) await db.query('DELETE FROM trainer_assignments WHERE student_id IN (?) OR trainer_id IN (?)', [ids, ids]);
       if (ids.length) await db.query('DELETE FROM trainer_requests WHERE student_id IN (?) OR trainer_id IN (?)', [ids, ids]);
+      if (ids.length) await db.query('DELETE FROM student_notes WHERE student_id IN (?) OR trainer_id IN (?)', [ids, ids]);
       for (const account of accounts) {
         await db.query("DELETE FROM sessions WHERE JSON_UNQUOTE(JSON_EXTRACT(data, '$.userId')) = ?", [String(account.id)]);
         await db.getRepository(UserSchema).delete({ id: account.id });

@@ -332,6 +332,17 @@
   .comment-callout svg,.comment-badge svg { flex:none; width:16px; height:16px; color:var(--color-brand); }
   .comment-badge { display:inline-flex; align-items:center; gap:3px; color:var(--color-brand); font-weight:600; white-space:nowrap; }
   .comment-badge svg { width:13px; height:13px; }
+  /* US-026: notas privadas en la ficha del alumno. */
+  .student-notes { margin:24px 0; }
+  .student-notes > .muted.small { margin:-6px 0 10px; }
+  .note-list { display:grid; gap:8px; margin:0 0 8px; padding:0; list-style:none; }
+  .note { padding:10px 12px; border:1px solid var(--color-edge); border-left:3px solid var(--color-brand); border-radius:8px; background:var(--color-panel); }
+  .note-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .note-head .exercise-menu-wrap { margin:-6px -6px -6px 0; }
+  .note-text { margin:4px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .note-form { margin:0 0 10px; }
+  .note-form-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:6px; }
+  .note-confirm { margin-top:8px; padding-top:8px; border-top:1px solid var(--color-edge); }
   /* Reporte: tarjeta flotante centrada, también en celular (no sube desde abajo como los demás diálogos). */
   .exercise-dialog.report-dialog { width:420px; max-width:calc(100% - 32px); max-height:calc(100dvh - 48px); margin:auto; border:1px solid var(--color-edge); border-radius:22px; box-shadow:0 18px 48px rgb(0 0 0 / .35); animation:report-in .22s ease-out; }
   @keyframes report-in { from { opacity:0; transform:translateY(12px) scale(.97); } }

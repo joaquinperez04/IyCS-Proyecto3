@@ -28,12 +28,16 @@ import { ExercisesController } from './presentation/exercises.controller.js';
 import { RoutineExercisesController } from './presentation/routine-exercises.controller.js';
 import { StudentPlanning } from './application/student-planning.js';
 import { StudentPlanningController } from './presentation/student-planning.controller.js';
+import { StudentNotes } from './application/student-notes.js';
+import { StudentNoteRepository } from './domain/student-note.repository.js';
+import { TypeOrmStudentNoteRepository } from './infrastructure/typeorm-student-note.repository.js';
+import { StudentNotesController } from './presentation/student-notes.controller.js';
 
 @Module({
   imports: [ConfigModule, UsersModule, ClockModule],
   // La planificación vigente del alumno se reutiliza al iniciar entrenamientos (US-015).
   exports: [StudentPlanning],
-  controllers: [PlansController, TrainingProgramsController, ProgramHistoryController, TrainingRoutinesController, ExercisesController, RoutineExercisesController, StudentPlanningController],
+  controllers: [PlansController, TrainingProgramsController, ProgramHistoryController, TrainingRoutinesController, ExercisesController, RoutineExercisesController, StudentPlanningController, StudentNotesController],
   providers: [
     { provide: StudentPlanning, inject: [TrainingPlanRepository, TrainingProgramRepository, TrainingRoutineRepository, RoutineExerciseRepository, Clock], useFactory: (plans: TrainingPlanRepository, programs: TrainingProgramRepository, routines: TrainingRoutineRepository, entries: RoutineExerciseRepository, clock: Clock) => new StudentPlanning(plans, programs, routines, entries, clock) },
     { provide: ExerciseRepository, inject: [DataSource], useFactory: (db: DataSource) => new TypeOrmExerciseRepository(db) },
@@ -44,6 +48,8 @@ import { StudentPlanningController } from './presentation/student-planning.contr
     { provide: TrainingPlans, inject: [TrainingPlanRepository, TrainerRequestRepository], useFactory: (plans: TrainingPlanRepository, assignments: TrainerRequestRepository) => new TrainingPlans(plans, assignments) },
     { provide: TrainingProgramRepository, inject: [DataSource], useFactory: (dataSource: DataSource) => new TypeOrmTrainingProgramRepository(dataSource) },
     { provide: TrainingPrograms, inject: [TrainingProgramRepository, TrainingPlans, Clock], useFactory: (programs: TrainingProgramRepository, plans: TrainingPlans, clock: Clock) => new TrainingPrograms(programs, plans, clock) },
+    { provide: StudentNoteRepository, inject: [DataSource], useFactory: (db: DataSource) => new TypeOrmStudentNoteRepository(db) },
+    { provide: StudentNotes, inject: [StudentNoteRepository, TrainingPlans], useFactory: (notes: StudentNoteRepository, plans: TrainingPlans) => new StudentNotes(notes, plans) },
     { provide: TrainingRoutineRepository, inject: [DataSource], useFactory: (dataSource: DataSource) => new TypeOrmTrainingRoutineRepository(dataSource) },
     { provide: TrainingRoutines, inject: [TrainingRoutineRepository, TrainingPrograms], useFactory: (routines: TrainingRoutineRepository, programs: TrainingPrograms) => new TrainingRoutines(routines, programs) },
   ],
@@ -52,6 +58,6 @@ export class PlansModule implements NestModule {
   constructor(private readonly config: ConfigService, private readonly dataSource: DataSource) {}
 
   configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(createSessionMiddleware(this.config, this.dataSource)).forRoutes(PlansController, TrainingProgramsController, ProgramHistoryController, TrainingRoutinesController, ExercisesController, RoutineExercisesController, StudentPlanningController);
+    consumer.apply(createSessionMiddleware(this.config, this.dataSource)).forRoutes(PlansController, TrainingProgramsController, ProgramHistoryController, TrainingRoutinesController, ExercisesController, RoutineExercisesController, StudentPlanningController, StudentNotesController);
   }
 }
