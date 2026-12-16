@@ -35,6 +35,7 @@ async function startTrackingApp(t, prefix) {
         await db.query('DELETE FROM training_plans WHERE id = ?', [plan]);
       }
       if (ids.length) await db.query('DELETE FROM trainer_assignments WHERE student_id IN (?) OR trainer_id IN (?)', [ids, ids]);
+      if (ids.length) await db.query('DELETE FROM trainer_requests WHERE student_id IN (?) OR trainer_id IN (?)', [ids, ids]);
       for (const account of accounts) {
         await db.query("DELETE FROM sessions WHERE JSON_UNQUOTE(JSON_EXTRACT(data, '$.userId')) = ?", [String(account.id)]);
         await db.getRepository(UserSchema).delete({ id: account.id });
@@ -98,10 +99,10 @@ async function startTrackingApp(t, prefix) {
     for (const [index, entry] of (data.exercises ?? []).entries()) {
       const { insertId: entryId } = await db.query(`
         INSERT INTO workout_exercises (workout_id, position, exercise_id, exercise_name, measurement_type, set_count,
-          recommended_repetitions, recommended_duration_seconds, recommended_weight_kg, rest_seconds, recommended_rir)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL)
+          recommended_repetitions, recommended_duration_seconds, recommended_weight_kg, rest_seconds, recommended_rir, comment)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)
       `, [workoutId, index + 1, entry.exerciseId, entry.name ?? 'Ejercicio', entry.measurementType ?? 'repetitions', entry.setCount,
-        entry.recommendedRepetitions ?? null, entry.recommendedDurationSeconds ?? null, entry.recommendedWeightKg ?? null]);
+        entry.recommendedRepetitions ?? null, entry.recommendedDurationSeconds ?? null, entry.recommendedWeightKg ?? null, entry.comment ?? null]);
       for (const [setIndex, set] of entry.sets.entries()) {
         await db.query('INSERT INTO workout_sets (workout_exercise_id, set_number, status, repetitions, duration_seconds, weight_kg) VALUES (?, ?, ?, ?, ?, ?)',
           [entryId, setIndex + 1, set.status ?? 'done', set.repetitions ?? null, set.durationSeconds ?? null, set.weightKg ?? null]);

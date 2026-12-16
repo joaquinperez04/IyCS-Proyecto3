@@ -372,6 +372,11 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi 
       </p>
     </header>
     {workout.routineDescription && <p className="routine-description">{workout.routineDescription}</p>}
+    {!inProgress && workout.comment &&
+      <section className="comment-callout" aria-labelledby="workout-comment-title">
+        <h2 id="workout-comment-title" className="comment-callout-title"><Icon name="comment" />Comentario del entrenamiento</h2>
+        <p>{workout.comment}</p>
+      </section>}
     {actionError && <p role="alert" className="notice text-danger">{actionError}</p>}
 
     <ol className="list workout-exercises" aria-label="Ejercicios del entrenamiento">
@@ -431,7 +436,7 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi 
                   <button type="button" className="text-button" disabled={busy} onClick={() => setNotes(current => { const { [exercise.id]: _, ...remaining } = current; return remaining; })}>Cancelar</button>
                 </div>
               </div>
-              : exercise.comment && <p className="exercise-note-text"><span className="muted">Comentario:</span> {exercise.comment}</p>}
+              : exercise.comment && <p className="exercise-note-text comment-callout"><Icon name="comment" /><span><span className="sr-only">Comentario: </span>{exercise.comment}</span></p>}
 
             <div className="set-table" role="group" aria-label={'Series de ' + exercise.exerciseName}>
               <div className="set-row set-row-head" aria-hidden="true">
@@ -519,11 +524,6 @@ export function WorkoutPanel({ workoutId, onBack, onBusyChange, backLabel = 'Mi 
           <button type="button" className="text-button" disabled={busy || (comment.trim() || null) === workout.comment} onClick={() => void saveComment()}>Guardar comentario</button>
           {commentStatus && <p role="status" className="muted small">{commentStatus}</p>}
         </div>
-      </section>}
-    {!inProgress && workout.comment &&
-      <section className="workout-comment" aria-labelledby="workout-comment-title">
-        <h2 id="workout-comment-title" className="form-section-title">Comentario del entrenamiento</h2>
-        <p className="objective">{workout.comment}</p>
       </section>}
 
     {rest &&

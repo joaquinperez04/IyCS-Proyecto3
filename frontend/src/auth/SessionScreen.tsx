@@ -16,7 +16,7 @@ import { WorkoutPanel } from '../workouts/WorkoutPanel.tsx';
 import { WorkoutHistoryPanel } from '../workouts/WorkoutHistoryPanel.tsx';
 import { getWorkoutHistory, getWorkoutsToday } from '../workouts/workouts.ts';
 import { AttendancePanel } from '../admin/AttendancePanel.tsx';
-import { ExpiryAlertsPanel } from '../trainers/ExpiryAlertsPanel.tsx';
+import { TrainerAlertsPanel } from '../trainers/TrainerAlertsPanel.tsx';
 import { ProgressPanel } from '../workouts/ProgressPanel.tsx';
 import { getWorkoutProgress } from '../workouts/progress.ts';
 import type { Theme } from '../ui/theme.ts';
@@ -290,11 +290,22 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
         type="button"
         className="nav-item"
         disabled={busy}
-        aria-current={!home && !settings && view !== 'catalog' && view !== 'trainers' && view !== 'attendance' ? 'page' : undefined}
+        aria-current={!home && !settings && (trainer ? route.screen !== 'exercises' : view !== 'catalog' && view !== 'trainers' && view !== 'attendance') ? 'page' : undefined}
         onClick={goDestination}
       >
         <Icon name="users" />
         {destinationLabel}
+      </button>}
+    {trainer &&
+      <button
+        type="button"
+        className="nav-item"
+        disabled={busy}
+        aria-current={!settings && route.screen === 'exercises' ? 'page' : undefined}
+        onClick={() => navigate({ screen: 'exercises' })}
+      >
+        <Icon name="dumbbell" />
+        Catálogo
       </button>}
     {user.role === 'admin' &&
       <button
@@ -392,7 +403,12 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
           (home
             ? <>
               <header className="page-head"><h1 id="page-title" tabIndex={-1}>Hola, {user.firstName}</h1></header>
-              <ExpiryAlertsPanel onOpen={alert => navigate({ screen: 'program', studentId: alert.studentId, programId: alert.programId })} />
+              <TrainerAlertsPanel
+                onOpenRequests={() => navigate({ screen: 'requests' })}
+                onOpenProgram={alert => navigate({ screen: 'program', studentId: alert.studentId, programId: alert.programId })}
+                onOpenStudent={studentId => navigate({ screen: 'student', studentId })}
+                onOpenWorkouts={studentId => navigate({ screen: 'workouts', studentId })}
+              />
               <div className="home-links">
                 <button className="routine-row" onClick={() => navigate({ screen: 'students' })}>
                   <span className="row-copy">
@@ -417,8 +433,10 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
                 </button>
               </div>
             </>
-            :
-            <TrainerStudentsPanel route={route} onNavigate={navigate} onBusyChange={onBusyChange} />)}
+            : route.screen === 'exercises'
+              // US-025: el entrenador consulta el catálogo sin modificarlo.
+              ? <ExerciseCatalogPanel readOnly onBusyChange={onBusyChange} />
+              : <TrainerStudentsPanel route={route} onNavigate={navigate} onBusyChange={onBusyChange} />)}
         {!trainer && !settings && user.role === 'admin' &&
           (view === 'create-trainer'
             ? <RegistrationForm accountType="trainer" />

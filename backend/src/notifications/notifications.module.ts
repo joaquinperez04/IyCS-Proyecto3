@@ -6,12 +6,15 @@ import { ClockModule } from '../infrastructure/clock/clock.module.js';
 import { createSessionMiddleware } from '../users/presentation/session.middleware.js';
 import { Clock } from '../shared/clock.js';
 import { EXPIRY_RULES, ExpiryAlerts } from './application/expiry-alerts.js';
+import { FollowUpAlerts } from './application/follow-up-alerts.js';
+import { FollowUpRepository } from './domain/follow-up.repository.js';
+import { TypeOrmFollowUpRepository } from './infrastructure/typeorm-follow-up.repository.js';
 import { ActiveProgramRepository } from './domain/active-program.repository.js';
 import { EXPIRING_SOON_DAYS, ExpiredProgramRule, ExpiringSoonRule, type ExpiryRule } from './domain/expiry-alert.js';
 import { TypeOrmActiveProgramRepository } from './infrastructure/typeorm-active-program.repository.js';
 import { AlertsController } from './presentation/alerts.controller.js';
 
-/** US-023: notificaciones de vencimiento. Para sumar una regla basta con agregarla a EXPIRY_RULES. */
+/** US-023 y US-024: avisos de vencimiento y de seguimiento. Para sumar una regla basta con agregarla a EXPIRY_RULES. */
 @Module({
   imports: [ConfigModule, UsersModule, ClockModule],
   controllers: [AlertsController],
@@ -22,6 +25,8 @@ import { AlertsController } from './presentation/alerts.controller.js';
       provide: ExpiryAlerts, inject: [ActiveProgramRepository, EXPIRY_RULES, Clock],
       useFactory: (programs: ActiveProgramRepository, rules: ExpiryRule[], clock: Clock) => new ExpiryAlerts(programs, rules, clock),
     },
+    { provide: FollowUpRepository, inject: [DataSource], useFactory: (db: DataSource) => new TypeOrmFollowUpRepository(db) },
+    { provide: FollowUpAlerts, inject: [FollowUpRepository, Clock], useFactory: (repository: FollowUpRepository, clock: Clock) => new FollowUpAlerts(repository, clock) },
   ],
 })
 export class NotificationsModule implements NestModule {

@@ -12,6 +12,7 @@ const paths = {
   more: '',
   dumbbell: 'M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11',
   info: 'M12 11v6M12 7.5v.01',
+  comment: 'M4 5h16v11H9l-5 4Z',
   chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
   trophy: 'M8 21h8M12 16v5M7 4h10v5a5 5 0 0 1-10 0ZM7 6H4v1a4 4 0 0 0 3.5 4M17 6h3v1a4 4 0 0 1-3.5 4',
 };

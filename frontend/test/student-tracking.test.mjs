@@ -5,7 +5,7 @@ import { parseTrainerRoute, trainerHref } from '../src/trainers/trainer-navigati
 
 const summary = {
   id: 30, programId: 4, routineId: 5, routineName: 'Día A', routinePosition: 1, status: 'completed', workoutDate: '2026-12-14',
-  startedAt: '2026-12-14T15:00:00.000Z', endedAt: '2026-12-14T16:00:00.000Z', durationSeconds: 3600, doneSets: 1, prescribedSets: 1, extraSets: 0, personalRecords: 0,
+  startedAt: '2026-12-14T15:00:00.000Z', endedAt: '2026-12-14T16:00:00.000Z', durationSeconds: 3600, doneSets: 1, prescribedSets: 1, extraSets: 0, personalRecords: 0, comments: 0,
 };
 const workout = {
   id: 30, programId: 4, routineId: 5, routineName: 'Día A', routineDescription: null, routinePosition: 1, status: 'completed',

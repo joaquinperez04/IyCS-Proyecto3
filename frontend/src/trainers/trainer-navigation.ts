@@ -1,7 +1,7 @@
 import type { Exercise } from '../plans/routine-exercises.ts';
 
 export type TrainerScreen = 'home' | 'settings' | 'students' | 'requests' | 'student' | 'plan-form' | 'delete-plan' | 'history' | 'program' | 'program-form' |
-  'renew-program' | 'delete-program' | 'routine' | 'routine-form' | 'catalog' | 'exercise' | 'workouts' | 'progress' | 'compliance';
+  'renew-program' | 'delete-program' | 'routine' | 'routine-form' | 'catalog' | 'exercise' | 'workouts' | 'progress' | 'compliance' | 'exercises';
 export interface TrainerRoute { screen: TrainerScreen; studentId?: number; programId?: number; routineId?: number; entryId?: number; exerciseId?: number; workoutId?: number }
 export type NavigateTrainer = (route: TrainerRoute, exercise?: Exercise) => void;
 
@@ -10,7 +10,8 @@ const id = (value: string | undefined) => value && /^[1-9]\d*$/.test(value) && N
 export function parseTrainerRoute(hash: string): TrainerRoute {
   const [screen, student, program, routine, entry, exercise, extra] = hash.replace(/^#/, '').split('/');
   const studentId = id(student), programId = id(program), routineId = id(routine), entryId = id(entry), exerciseId = id(exercise);
-  if (['home', 'settings', 'students', 'requests'].includes(screen) && student === undefined) return { screen: screen as TrainerScreen };
+  // US-025: «exercises» es el catálogo de consulta; «catalog» es elegir un ejercicio para una rutina.
+  if (['home', 'settings', 'students', 'requests', 'exercises'].includes(screen) && student === undefined) return { screen: screen as TrainerScreen };
   if (['student', 'plan-form', 'delete-plan'].includes(screen) && studentId && program === undefined) return { screen: screen as TrainerScreen, studentId };
   // El historial y el formulario de programa admiten el programa como opcional: listado o detalle, creación o edición.
   if (['history', 'program-form'].includes(screen) && studentId && routine === undefined && (program === undefined || programId)) {
