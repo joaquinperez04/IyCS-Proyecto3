@@ -16,6 +16,7 @@ import { WorkoutPanel } from '../workouts/WorkoutPanel.tsx';
 import { WorkoutHistoryPanel } from '../workouts/WorkoutHistoryPanel.tsx';
 import { getWorkoutHistory, getWorkoutsToday } from '../workouts/workouts.ts';
 import { AttendancePanel } from '../admin/AttendancePanel.tsx';
+import { parseAdminView, type AdminView } from '../admin/admin-navigation.ts';
 import { TrainerAlertsPanel } from '../trainers/TrainerAlertsPanel.tsx';
 import { ProgressPanel } from '../workouts/ProgressPanel.tsx';
 import { getWorkoutProgress } from '../workouts/progress.ts';
@@ -48,7 +49,9 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
     [message, setMessage] = useState('');
   const [accountOpen, setAccountOpen] = useState(false);
   const account = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState<'home' | 'create-trainer' | 'catalog' | 'trainers' | 'attendance'>('home');
+  const [view, setView] = useState<AdminView>(() => parseAdminView(location.hash));
+  const viewRef = useRef(view);
+  viewRef.current = view;
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
 
@@ -91,13 +94,16 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
       }
 
       if (busyRef.current) {
-        history.replaceState(routeStateRef.current, '', trainerHref(routeRef.current));
+        // El administrador guarda su pantalla en la dirección; el resto, la ruta del entrenador.
+        const admin = user.role === 'admin' && routeRef.current.screen !== 'settings';
+        history.replaceState(routeStateRef.current, '', admin ? '#' + viewRef.current : trainerHref(routeRef.current));
 
         return;
       }
 
       routeStateRef.current = history.state;
       setRoute(parseTrainerRoute(location.hash));
+      if (user.role === 'admin') setView(parseAdminView(location.hash));
     };
     window.addEventListener('hashchange', changed);
 
@@ -203,12 +209,10 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
     if (student) {
       navigateStudent({ screen: 'home' });
     } else {
-      if (trainer || settings) {
+      if (trainer) {
         navigate({ screen: 'home' });
-      }
-
-      if (!trainer) {
-        setView('home');
+      } else {
+        goView('home');
       }
     }
   };
@@ -218,34 +222,27 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
     } else if (trainer) {
       navigate({ screen: 'students' });
     } else {
-      if (settings) {
-        navigate({ screen: 'home' });
-      }
-
-      setView('create-trainer');
+      goView('create-trainer');
     }
   };
-  const goTrainers = () => {
-    if (settings) {
-      navigate({ screen: 'home' });
+  /** Pantalla del administrador: queda en la dirección y sale de Configuración si estaba ahí. */
+  function goView(next: AdminView) {
+    if (busyRef.current) {
+      return;
     }
 
-    setView('trainers');
-  };
-  const goAttendance = () => {
-    if (settings) {
-      navigate({ screen: 'home' });
+    const hash = next === 'home' ? '#home' : '#' + next;
+
+    if (location.hash !== hash) {
+      location.hash = hash;
     }
 
-    setView('attendance');
-  };
-  const goCatalog = () => {
-    if (settings) {
-      navigate({ screen: 'home' });
-    }
-
-    setView('catalog');
-  };
+    setRoute(parseTrainerRoute(hash));
+    setView(next);
+  }
+  const goTrainers = () => goView('trainers');
+  const goAttendance = () => goView('attendance');
+  const goCatalog = () => goView('catalog');
   const goSettings = () => {
     setAccountOpen(false);
 
@@ -329,6 +326,17 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
         <Icon name="edit" />
         Catálogo
       </button>}
+    {user.role === 'admin' &&
+      <button
+        type="button"
+        className="nav-item"
+        disabled={busy}
+        aria-current={!settings && view === 'attendance' ? 'page' : undefined}
+        onClick={goAttendance}
+      >
+        <Icon name="chart" />
+        Asistencia
+      </button>}
   </>;
 
   return <div className="app-shell">
@@ -336,7 +344,7 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
       <button
         type="button"
         className="wordmark"
-        onClick={student ? goHome : goDestination}
+        onClick={goHome}
         disabled={busy}
         aria-label="GymHelper, inicio"
       >Gym<span>Helper</span></button>
