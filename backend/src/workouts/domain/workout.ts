@@ -130,10 +130,10 @@ export class WorkoutSetNotFoundError extends Error {
 }
 
 /** Motivos de conflicto; el frontend muestra su propio mensaje para cada uno. */
-export type WorkoutConflictCode = 'no-trainer' | 'routine-not-ready' | 'in-progress' | 'completed-today' | 'not-in-progress' | 'not-extra' | 'nothing-done';
+export type WorkoutConflictCode = 'program-ended' | 'routine-not-ready' | 'in-progress' | 'completed-today' | 'not-in-progress' | 'not-extra' | 'nothing-done';
 
 const conflictMessages: Record<WorkoutConflictCode, string> = {
-  'no-trainer': 'Necesitás un entrenador vinculado para registrar entrenamientos.',
+  'program-ended': 'Tu programa terminó. Vinculate con un entrenador para seguir entrenando.',
   'routine-not-ready': 'La rutina todavía no está lista para entrenar.',
   'in-progress': 'Ya tenés un entrenamiento en curso.',
   'completed-today': 'Ya completaste esta rutina hoy.',

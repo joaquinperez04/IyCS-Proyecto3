@@ -133,7 +133,7 @@ Todas las rutas son del alumno, en `users/me/workouts`, y la identidad sale siem
 - `GET today`: `{ inProgress, completedRoutineIds }`. Devuelve el entrenamiento en curso aunque se haya iniciado otro día, para retomarlo.
 - `GET :id`: un entrenamiento propio, con sus ejercicios y series.
 - `POST ` (201), `PUT :id/sets/:setId`, `POST :id/exercises/:workoutExerciseId/sets` (201), `DELETE :id/sets/:setId`, `PUT :id/comment`, `POST :id/complete` (200). Todas devuelven el entrenamiento actualizado. `DELETE :id` (204) lo descarta. *(Desde la migración 017.)*
-- Errores: dato inválido → 400 con `fieldErrors`; rutina, entrenamiento o serie inexistente o ajeno → 404; conflicto → 409 con un `code` (`no-trainer`, `routine-not-ready`, `in-progress`, `completed-today`, `not-in-progress`, `not-extra`). El frontend muestra su propio mensaje para cada código.
+- Errores: dato inválido → 400 con `fieldErrors`; rutina, entrenamiento o serie inexistente o ajeno → 404; conflicto → 409 con un `code` (`program-ended`, `routine-not-ready`, `in-progress`, `completed-today`, `not-in-progress`, `not-extra`). El frontend muestra su propio mensaje para cada código.
 
 ### Interfaz
 
@@ -287,6 +287,7 @@ Los marcados como pendientes se aplicarán en la etapa correspondiente.
 - Los ejercicios de una rutina se ordenan por id, sin columna de posición. La copia de rutinas al renovar respeta ese orden.
 - Con 1 repetición, el 1RM es el mismo peso levantado. *(Aplicado en US-017.)*
 - Cada asistencia (alumno + día) se ubica en la franja horaria de su primer inicio. *(Aplicado en US-022.)*
+- Un alumno sin entrenador vinculado puede seguir entrenando con su programa activo hasta su fecha de fin, inclusive. Después no: nadie lo renovaría y quedaría activo y vencido para siempre. Con entrenador, la fecha de fin no bloquea. Código de conflicto: `program-ended`.
 
 ## Estado actual y próximos pasos
 

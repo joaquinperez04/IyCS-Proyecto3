@@ -26,11 +26,11 @@ Lista de trabajo pendiente. Cada punto se borra al resolverlo; si al resolverlo 
 
 ## Decisiones abiertas
 
-- **Alumno sin entrenador:** hoy no puede registrar entrenamientos; en el informe se discute dejarlo entrenar con su programa vigente. Si cambia, tocar la regla de negocio y el código.
 - **Ficha del alumno:** datos que carga el propio alumno (objetivo, experiencia, días disponibles, lesiones o condiciones). Las lesiones son datos de salud (sensibles según la ley 25.326). Queda a definir con la idea del grupo.
 
 ## Informe
 
+- **Regla de negocio del alumno sin entrenador:** el informe dice que necesita un entrenador vinculado para registrar entrenamientos. Cambió: puede entrenar con su programa activo hasta su fecha de fin.
 - **Estimaciones:** completar el esfuerzo real de las filas nuevas y recalcular el TOTAL y los KR 3, 4 y 5 (hoy cuentan 38 tareas).
 - **Métricas (OKR):** faltan los resultados de los KR 1, 2, 6, 7, 8, 9 y 10 (pruebas exitosas, reglas críticas cubiertas, historias y criterios implementados, despliegues con prueba de humo, cobertura del backend y deuda técnica documentada). Medir al final, cuando el código esté cerrado.
 - **Secciones que las estimaciones mencionan y el informe no tiene:** Testing, Deuda técnica, Registro de uso de IA y Retrospectiva.

@@ -108,7 +108,7 @@ export class WorkoutError extends Error {
 
 /** Mensajes propios para cada motivo de conflicto: nunca se muestra el texto del servidor. */
 const conflictMessages: Record<string, string> = {
-  'no-trainer': 'Necesitás un entrenador vinculado para registrar entrenamientos.',
+  'program-ended': 'Tu programa terminó. Vinculate con un entrenador para seguir entrenando.',
   'routine-not-ready': 'Tu entrenador todavía no dejó lista esta rutina.',
   'in-progress': 'Ya tenés un entrenamiento en curso. Retomalo o descartalo antes de empezar otro.',
   'completed-today': 'Ya completaste esta rutina hoy.',
