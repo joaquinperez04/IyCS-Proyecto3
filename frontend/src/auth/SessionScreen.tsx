@@ -21,6 +21,9 @@ import { ProgressPanel } from '../workouts/ProgressPanel.tsx';
 import { getWorkoutProgress } from '../workouts/progress.ts';
 import type { Theme } from '../ui/theme.ts';
 
+/** Callback fijo: el panel del entrenador vuelve a consultar si cambia. */
+const ignoreCanChoose = () => undefined;
+
 export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onThemeChange, onSignedOut }: {
   user: SessionUser;
   backendStatus: 'checking' | 'connected' | 'unavailable';
@@ -46,7 +49,6 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
   const [accountOpen, setAccountOpen] = useState(false);
   const account = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<'home' | 'create-trainer' | 'catalog' | 'trainers' | 'attendance'>('home');
-  const [canChooseTrainer, setCanChooseTrainer] = useState(false);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
 
@@ -253,28 +255,42 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
       navigate({ screen: 'settings' });
     }
   };
+  // Progreso del alumno: evolución por ejercicio y entrenamientos realizados, en la misma sección.
+  const progressTabs = <nav className="tabs" aria-label="Progreso">
+    <button type="button" aria-current={studentRoute.screen === 'progress' ? 'page' : undefined} onClick={() => navigateStudent({ screen: 'progress' })}>Ejercicios</button>
+    <button type="button" aria-current={studentRoute.screen === 'workouts' ? 'page' : undefined} onClick={() => navigateStudent({ screen: 'workouts' })}>Entrenamientos</button>
+  </nav>;
   const navigation = <>
     <button
       type="button"
       className="nav-item"
       disabled={busy}
-      aria-current={home ? 'page' : student && ['routine', 'history', 'workout', 'workouts', 'progress'].includes(studentRoute.screen) ? 'true' : undefined}
+      aria-current={home ? 'page' : student && studentRoute.screen === 'routine' ? 'true' : undefined}
       onClick={goHome}
     ><Icon name="home" />Inicio</button>
-    {student && activeWorkoutId !== null &&
+    {student &&
       <button
         type="button"
         className="nav-item nav-resume"
         disabled={busy}
-        aria-current={studentWorkoutId === activeWorkoutId ? 'page' : undefined}
-        onClick={() => navigateStudent({ screen: 'workout', workoutId: activeWorkoutId })}
-      ><Icon name="dumbbell" /><span className="nav-label">Retomar entrenamiento</span></button>}
-    {(!student || canChooseTrainer) &&
+        aria-current={activeWorkoutId !== null && studentWorkoutId === activeWorkoutId ? 'page' : undefined}
+        // Sin entrenamiento en curso lleva a «Mi plan», donde se elige la rutina del día.
+        onClick={() => navigateStudent(activeWorkoutId === null ? { screen: 'home' } : { screen: 'workout', workoutId: activeWorkoutId })}
+      ><Icon name="dumbbell" /><span className="nav-label">{activeWorkoutId === null ? 'Elegir entrenamiento' : 'Retomar entrenamiento'}</span></button>}
+    {student &&
       <button
         type="button"
         className="nav-item"
         disabled={busy}
-        aria-current={(student ? studentRoute.screen === 'trainers' : !home && !settings && view !== 'catalog' && view !== 'trainers' && view !== 'attendance') ? 'page' : undefined}
+        aria-current={['progress', 'workouts', 'history'].includes(studentRoute.screen) ? 'page' : undefined}
+        onClick={() => navigateStudent({ screen: 'progress' })}
+      ><Icon name="chart" />Progreso</button>}
+    {!student &&
+      <button
+        type="button"
+        className="nav-item"
+        disabled={busy}
+        aria-current={!home && !settings && view !== 'catalog' && view !== 'trainers' && view !== 'attendance' ? 'page' : undefined}
         onClick={goDestination}
       >
         <Icon name="users" />
@@ -332,6 +348,8 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
           {accountOpen &&
             <div id="account-menu" className="account-menu">
               <p className="small muted">{user.firstName} {user.lastName}</p>
+              {student &&
+                <button type="button" onClick={goSettings} disabled={busy}><Icon name="users" />Perfil</button>}
               <button type="button" onClick={close} disabled={closing || busy}>
                 <Icon name="exit" />
                 {closing ? 'Cerrando sesión…' : 'Cerrar sesión'}
@@ -365,7 +383,11 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
             preferenceSaved={preferenceSaved}
             onThemeChange={onThemeChange}
             onBack={goHome}
-          />}
+            title={student ? 'Perfil' : undefined}
+          >
+            {student &&
+              <StudentTrainerPanel place="profile" showList={false} onShowListChange={changeStudentView} onCanChooseChange={ignoreCanChoose} />}
+          </AppearanceSettings>}
         {trainer && !settings &&
           (home
             ? <>
@@ -441,14 +463,14 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
               </>)}
         {student && !settings && studentRoute.screen === 'history' &&
           <ProgramHistoryPanel
-            title="Mi historial"
+            title="Programas anteriores"
             context={user.firstName + ' ' + user.lastName}
             programId={studentHistoryId}
             loadList={getStudentHistory}
             loadDetail={getStudentHistoryDetail}
             onOpen={programId => navigateStudent({ screen: 'history', programId })}
-            onBack={() => navigateStudent(studentHistoryId === undefined ? { screen: 'home' } : { screen: 'history' })}
-            backLabel={studentHistoryId === undefined ? 'Mi plan' : 'Mi historial'}
+            onBack={() => navigateStudent(studentHistoryId === undefined ? { screen: 'progress' } : { screen: 'history' })}
+            backLabel={studentHistoryId === undefined ? 'Progreso' : 'Programas anteriores'}
           />}
         {student && !settings && studentWorkoutId !== undefined &&
           <WorkoutPanel
@@ -460,30 +482,35 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
         {student && !settings && studentRoute.screen === 'workouts' &&
           (studentPastWorkoutId === undefined
             ? <WorkoutHistoryPanel
-              title="Mis entrenamientos"
+              title="Progreso"
               context={user.firstName + ' ' + user.lastName}
               load={getWorkoutHistory}
               onOpen={workoutId => navigateStudent({ screen: 'workouts', workoutId })}
-              onBack={goHome}
-              backLabel="Mi plan"
+              tabs={progressTabs}
             />
             : <WorkoutPanel
               key={'past-' + studentPastWorkoutId}
               workoutId={studentPastWorkoutId}
               onBack={() => navigateStudent({ screen: 'workouts' })}
               onBusyChange={onBusyChange}
-              backLabel="Mis entrenamientos"
+              backLabel="Entrenamientos"
             />)}
         {student && !settings && studentRoute.screen === 'progress' &&
-          <ProgressPanel
-            title="Mi progreso"
-            context={user.firstName + ' ' + user.lastName}
-            exerciseId={studentProgressId}
-            load={getWorkoutProgress}
-            onOpen={exerciseId => navigateStudent({ screen: 'progress', exerciseId })}
-            onBack={studentProgressId === undefined ? goHome : () => navigateStudent({ screen: 'progress' })}
-            backLabel={studentProgressId === undefined ? 'Mi plan' : 'Mi progreso'}
-          />}
+          <>
+            <ProgressPanel
+              title="Progreso"
+              context={user.firstName + ' ' + user.lastName}
+              exerciseId={studentProgressId}
+              load={getWorkoutProgress}
+              onOpen={exerciseId => navigateStudent({ screen: 'progress', exerciseId })}
+              onBack={studentProgressId === undefined ? undefined : () => navigateStudent({ screen: 'progress' })}
+              backLabel="Progreso"
+              tabs={progressTabs}
+            />
+            {/* US-014: los programas anteriores quedan accesibles, pero en segundo plano. */}
+            {studentProgressId === undefined &&
+              <p className="more-link"><button type="button" onClick={() => navigateStudent({ screen: 'history' })}>Ver programas anteriores</button></p>}
+          </>}
         {student && !settings && !['history', 'workout', 'workouts', 'progress'].includes(studentRoute.screen) &&
           <>
             {studentRoute.screen !== 'routine' &&
@@ -494,9 +521,6 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
                 studentId={user.id}
                 routineId={studentRoutineId}
                 onOpenRoutine={id => navigateStudent({ screen: 'routine', routineId: id })}
-                onOpenHistory={() => navigateStudent({ screen: 'history' })}
-                onOpenWorkouts={() => navigateStudent({ screen: 'workouts' })}
-                onOpenProgress={() => navigateStudent({ screen: 'progress' })}
                 onOpenWorkout={id => navigateStudent({ screen: 'workout', workoutId: id })}
                 onBack={goHome}
               />}
@@ -504,7 +528,7 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
               <StudentTrainerPanel
                 showList={studentRoute.screen === 'trainers'}
                 onShowListChange={changeStudentView}
-                onCanChooseChange={setCanChooseTrainer}
+                onCanChooseChange={ignoreCanChoose}
               />}
           </>}
       </main>

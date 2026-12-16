@@ -147,6 +147,8 @@
   .tabs { display:flex; gap:6px; padding-bottom:16px; border-bottom:1px solid var(--line); }
   .tabs button { min-height:44px; padding:10px 14px; border-radius:10px; color:var(--color-muted); background:transparent; font-size:14px; }
   .tabs button[aria-current] { background:var(--color-selected); color:var(--color-body); }
+  .more-link { margin-top:28px; text-align:center; }
+  .more-link button { min-height:44px; color:var(--color-muted); background:transparent; font-size:13px; text-decoration:underline; text-underline-offset:3px; }
   .badge { display:inline-grid; place-items:center; min-width:22px; padding:0 6px; margin-left:6px; border-radius:20px; background:color-mix(in srgb,var(--color-brand) 10%,transparent); color:var(--color-brand); font-size:12px; }
   .list { display:grid; gap:12px; list-style:none; margin:0; padding:0; }
   .list > li + li { border-top:0; }

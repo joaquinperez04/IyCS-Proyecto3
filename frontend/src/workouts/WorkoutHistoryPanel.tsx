@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Icon } from '../ui/Icon.tsx';
 import { formatElapsed, formatWorkoutDate, workoutStatusLabel, type WorkoutSummary } from './workouts.ts';
 
@@ -6,13 +6,15 @@ import { formatElapsed, formatWorkoutDate, workoutStatusLabel, type WorkoutSumma
  * US-016: historial de entrenamientos cerrados, de solo lectura. Sirve al alumno y al entrenador
  * vinculado (US-008): cada uno indica cómo consultar.
  */
-export function WorkoutHistoryPanel({ title, context, load, onOpen, onBack, backLabel }: {
+export function WorkoutHistoryPanel({ title, context, load, onOpen, onBack, backLabel, tabs }: {
   title: string;
   context: string;
   load: (signal: AbortSignal) => Promise<WorkoutSummary[]>;
   onOpen: (workoutId: number) => void;
-  onBack: () => void;
-  backLabel: string;
+  onBack?: () => void;
+  backLabel?: string;
+  /** Pestañas de la sección, debajo del título. */
+  tabs?: ReactNode;
 }) {
   const [entries, setEntries] = useState<WorkoutSummary[] | null>(null);
   const [loading, setLoading] = useState(true),
@@ -33,13 +35,14 @@ export function WorkoutHistoryPanel({ title, context, load, onOpen, onBack, back
   }, [load, attempt]);
 
   return <section aria-label="Historial de entrenamientos" aria-busy={loading}>
-    <button type="button" className="back" onClick={onBack}><Icon name="back" />{backLabel}</button>
+    {onBack && <button type="button" className="back" onClick={onBack}><Icon name="back" />{backLabel}</button>}
     <header className="page-head">
       <div>
         <h1 id="page-title" tabIndex={-1}>{title}</h1>
         <p className="context">{context}</p>
       </div>
     </header>
+    {tabs}
     {loading && <p role="status" className="notice muted">Consultando entrenamientos…</p>}
     {error &&
       <div className="notice">
