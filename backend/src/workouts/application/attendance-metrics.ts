@@ -1,6 +1,7 @@
 import { Clock } from '../../shared/clock.js';
 import { WorkoutRepository } from '../domain/workout.repository.js';
 import { buildAttendanceReport, parseAttendancePeriod, type AttendanceReport } from '../domain/attendance.js';
+import { buildStudentActivity, type StudentActivity } from '../domain/student-activity.js';
 
 /**
  * US-022: el administrador consulta la asistencia de los alumnos por semana y por día y franja horaria.
@@ -9,6 +10,11 @@ import { buildAttendanceReport, parseAttendancePeriod, type AttendanceReport } f
  */
 export class AttendanceMetrics {
   constructor(private readonly workouts: WorkoutRepository, private readonly clock: Clock) {}
+
+  /** US-029: actividad de los alumnos y alumnos en riesgo de abandono, al día de hoy. */
+  async studentActivity(): Promise<StudentActivity> {
+    return buildStudentActivity(await this.workouts.studentActivity(), this.clock.today());
+  }
 
   async report(rawFrom: unknown, rawTo: unknown): Promise<AttendanceReport> {
     const period = parseAttendancePeriod(rawFrom, rawTo, this.clock.today());

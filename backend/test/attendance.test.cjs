@@ -114,5 +114,26 @@ test('US-022: HTTP y MySQL cuentan alumno y día una sola vez, solo para el admi
   response = await call('attendance?from=2001-01-10&to=2001-01-01', admin.cookie);
   assert.equal(response.status, 400); assert.ok((await response.json()).fieldErrors.to);
   for (const cookie of [trainer.cookie, ana.cookie]) assert.equal((await call('attendance', cookie)).status, 403);
+  // US-029: la actividad de los alumnos también es solo para el administrador.
+  response = await call('attendance/students', admin.cookie);
+  assert.equal(response.status, 200);
+  const activity = await response.json();
+  assert.ok(activity.students >= 2 && activity.students === activity.withTrainer + activity.withoutTrainer);
+  assert.equal(activity.students, activity.active + activity.inactive + activity.neverTrained);
+  assert.equal((await call('attendance/students', trainer.cookie)).status, 403);
   assert.equal((await call('attendance')).status, 401);
+});
+
+test('US-029: resume la actividad de los alumnos y ordena a los que están en riesgo de abandono', async () => {
+  const { buildStudentActivity } = await import('../dist/workouts/domain/student-activity.js');
+  const row = (id, lastName, lastWorkoutDate, trainerName = 'Noah Delpino') => ({ id, firstName: 'A', lastName, trainerName, lastWorkoutDate });
+  const activity = buildStudentActivity([
+    row(1, 'Activo', '2026-12-10'), row(2, 'Inactivo', '2026-12-09'), row(3, 'Riesgo', '2026-12-03', null),
+    row(4, 'Lejos', '2026-11-01'), row(5, 'Nunca', null, null),
+  ], '2026-12-16');
+  assert.deepEqual({ ...activity, atRisk: undefined }, { students: 5, withTrainer: 3, withoutTrainer: 2, active: 1, inactive: 3, neverTrained: 1, atRisk: undefined });
+  // 7 días sin entrenar ya es inactivo; 13 («Riesgo») todavía no es riesgo; 14 sí.
+  assert.deepEqual(activity.atRisk.map((item) => [item.lastName, item.daysWithoutTraining, item.trainerName]), [['Lejos', 45, 'Noah Delpino']]);
+  const edge = buildStudentActivity([row(6, 'Borde', '2026-12-02')], '2026-12-16');
+  assert.deepEqual(edge.atRisk.map((item) => item.daysWithoutTraining), [14]);
 });

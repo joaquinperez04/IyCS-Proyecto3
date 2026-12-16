@@ -15,7 +15,7 @@ import { TrainerAccountsPanel } from '../trainers/TrainerAccountsPanel.tsx';
 import { WorkoutPanel } from '../workouts/WorkoutPanel.tsx';
 import { WorkoutHistoryPanel } from '../workouts/WorkoutHistoryPanel.tsx';
 import { getWorkoutHistory, getWorkoutsToday } from '../workouts/workouts.ts';
-import { AttendancePanel } from '../admin/AttendancePanel.tsx';
+import { ReportsPanel } from '../admin/ReportsPanel.tsx';
 import { parseAdminView, trainerIdOf, type AdminView } from '../admin/admin-navigation.ts';
 import { TrainerDetailPanel } from '../admin/TrainerDetailPanel.tsx';
 import { TrainerAlertsPanel } from '../trainers/TrainerAlertsPanel.tsx';
@@ -333,11 +333,11 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
         type="button"
         className="nav-item"
         disabled={busy}
-        aria-current={!settings && view === 'attendance' ? 'page' : undefined}
+        aria-current={!settings && (view === 'attendance' || view === 'student-activity') ? 'page' : undefined}
         onClick={goAttendance}
       >
         <Icon name="chart" />
-        Asistencia
+        Reportes
       </button>}
   </>;
 
@@ -452,8 +452,8 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
             ? <RegistrationForm accountType="trainer" />
             : view === 'catalog'
               ? <ExerciseCatalogPanel onBusyChange={onBusyChange} />
-              : view === 'attendance'
-              ? <AttendancePanel />
+              : view === 'attendance' || view === 'student-activity'
+              ? <ReportsPanel tab={view === 'attendance' ? 'attendance' : 'students'} onTab={tab => goView(tab === 'attendance' ? 'attendance' : 'student-activity')} />
               : view === 'trainers'
               ? <TrainerAccountsPanel onBusyChange={onBusyChange} onCreate={goDestination} onOpen={id => goView(`trainers/${id}`)} />
               : trainerIdOf(view) !== null
@@ -484,8 +484,8 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
                   </button>
                   <button className="routine-row" onClick={goAttendance}>
                     <span className="row-copy">
-                      <span className="row-title">Asistencia</span>
-                      <span className="row-meta">Métricas por semana, día y franja horaria</span>
+                      <span className="row-title">Reportes</span>
+                      <span className="row-meta">Asistencia, ocupación del gimnasio y actividad de los alumnos</span>
                     </span>
                     <Icon name="chevron" />
                   </button>

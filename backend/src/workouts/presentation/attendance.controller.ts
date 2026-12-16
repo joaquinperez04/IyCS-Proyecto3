@@ -3,11 +3,18 @@ import { RequireRole, RoleGuard } from '../../users/presentation/role.guard.js';
 import { AttendanceMetrics } from '../application/attendance-metrics.js';
 import { InvalidAttendancePeriodError } from '../domain/attendance.js';
 
-/** US-022: métricas de asistencia de alumnos, solo para el administrador. */
+/** US-022, US-027 y US-029: reportes de alumnos, solo para el administrador. */
 @Controller('users/attendance')
 @UseGuards(RoleGuard)
 export class AttendanceController {
   constructor(@Inject(AttendanceMetrics) private readonly metrics: AttendanceMetrics) {}
+
+  @Get('students')
+  @RequireRole('admin')
+  async students() {
+    try { return await this.metrics.studentActivity(); }
+    catch { throw new InternalServerErrorException('No se pudo consultar la actividad de los alumnos. Intentá nuevamente.'); }
+  }
 
   /** `from` y `to` (AAAA-MM-DD, inclusive) son opcionales: por defecto, los últimos 28 días. */
   @Get()

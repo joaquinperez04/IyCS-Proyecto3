@@ -54,12 +54,7 @@ export function AttendancePanel() {
   const maxCell = Math.max(0, ...(report?.weekdays.flatMap(day => day[mode]) ?? []));
 
   return <section aria-label="Asistencia" aria-busy={loading}>
-    <header className="page-head">
-      <div>
-        <h1 id="page-title" tabIndex={-1}>Asistencia</h1>
-        <p className="context">Alumnos que iniciaron al menos un entrenamiento, una vez por día</p>
-      </div>
-    </header>
+    <p className="context">Alumnos que finalizaron al menos un entrenamiento, una vez por día</p>
     <form className="attendance-period" onSubmit={submit} noValidate>
       {(['from', 'to'] as const).map(field => <div key={field}>
         <label htmlFor={'attendance-' + field}>{field === 'from' ? 'Desde' : 'Hasta'}</label>
