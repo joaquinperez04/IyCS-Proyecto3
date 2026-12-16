@@ -1,3 +1,4 @@
+import { apiBaseUrl } from '../api.ts';
 import { isTrainingPlan, type TrainingPlan } from './training-plans.ts';
 import { isTrainingProgram, isProgramHistoryEntry, isProgramHistoryDetail, type TrainingProgram, type ProgramHistoryEntry, type ProgramHistoryDetail } from './training-programs.ts';
 import { isTrainingRoutine, type TrainingRoutine } from './training-routines.ts';
@@ -71,7 +72,7 @@ async function request(path: string, signal: AbortSignal, missing = 'La rutina y
   let response: Response;
 
   try {
-    response = await fetch('http://127.0.0.1:3000/users/me/planning' + path, {
+    response = await fetch(apiBaseUrl + '/users/me/planning' + path, {
       method: 'GET',
       credentials: 'include',
       signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),

@@ -1,3 +1,5 @@
+import { apiBaseUrl } from '../api.ts';
+
 export interface RegistrationInput {
   firstName: string;
   lastName: string;
@@ -47,7 +49,7 @@ export async function registerUser(
 ): Promise<void> {
   let response: Response;
   try {
-    response = await fetch(`http://127.0.0.1:3000/users/${accountType === 'trainer' ? 'trainers' : 'students'}`, {
+    response = await fetch(`${apiBaseUrl}/users/${accountType === 'trainer' ? 'trainers' : 'students'}`, {
       method: 'POST',
       ...(accountType === 'trainer' ? { credentials: 'include' as const } : {}),
       headers: { 'Content-Type': 'application/json' },

@@ -1,5 +1,7 @@
+import { apiBaseUrl } from './api.ts';
+
 export async function checkBackendHealth(signal: AbortSignal): Promise<void> {
-  const response = await fetch('http://127.0.0.1:3000/health', {
+  const response = await fetch(apiBaseUrl + '/health', {
     signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
   });
 

@@ -1,3 +1,5 @@
+import { apiBaseUrl } from '../api.ts';
+
 export interface AssignedStudent {
   id: number;
   firstName: string;
@@ -26,7 +28,7 @@ export function studentStatus(student: Pick<AssignedStudent, 'activeProgramEnd' 
 export async function getAssignedStudents(signal: AbortSignal): Promise<AssignedStudent[]> {
   let response: Response;
   try {
-    response = await fetch('http://127.0.0.1:3000/users/students', {
+    response = await fetch(apiBaseUrl + '/users/students', {
       credentials: 'include',
       signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
     });

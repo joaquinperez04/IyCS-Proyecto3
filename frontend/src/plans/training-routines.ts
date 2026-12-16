@@ -1,3 +1,4 @@
+import { apiBaseUrl } from '../api.ts';
 import { isRecordWithKeys } from '../validation.ts';
 
 /** `position` identifica la rutina como «Día N» dentro del programa; `ready` indica si puede ejecutarse. */
@@ -46,7 +47,7 @@ type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 async function request(path: string, method: Method, expected: number, signal: AbortSignal, body?: unknown): Promise<unknown> {
   let response: Response;
   try {
-    response = await fetch(`http://127.0.0.1:3000/users/students/${path}`, {
+    response = await fetch(`${apiBaseUrl}/users/students/${path}`, {
       credentials: 'include', method,
       ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
       signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),

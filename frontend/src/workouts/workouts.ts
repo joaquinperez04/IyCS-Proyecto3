@@ -1,3 +1,4 @@
+import { apiBaseUrl } from '../api.ts';
 import { isRecordWithKeys } from '../validation.ts';
 import { formatDuration, formatRestTime, parseRestTime, type MeasurementType } from '../plans/routine-exercises.ts';
 
@@ -228,7 +229,7 @@ export async function request(path: string, signal: AbortSignal, method = 'GET',
   let response: Response;
 
   try {
-    response = await fetch('http://127.0.0.1:3000/users/me/workouts' + path, {
+    response = await fetch(apiBaseUrl + '/users/me/workouts' + path, {
       method,
       credentials: 'include',
       signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),

@@ -1,3 +1,5 @@
+import { apiBaseUrl } from '../api.ts';
+
 /** US-020: cuentas de entrenadores administradas por el administrador. */
 export interface TrainerAccount {
   id: number;
@@ -43,7 +45,7 @@ async function request(path: string, method: 'GET' | 'POST', signal: AbortSignal
   let response: Response;
 
   try {
-    response = await fetch('http://127.0.0.1:3000/users/trainer-accounts' + path, {
+    response = await fetch(apiBaseUrl + '/users/trainer-accounts' + path, {
       method,
       credentials: 'include',
       signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
