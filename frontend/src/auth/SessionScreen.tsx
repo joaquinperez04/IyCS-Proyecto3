@@ -16,7 +16,8 @@ import { WorkoutPanel } from '../workouts/WorkoutPanel.tsx';
 import { WorkoutHistoryPanel } from '../workouts/WorkoutHistoryPanel.tsx';
 import { getWorkoutHistory, getWorkoutsToday } from '../workouts/workouts.ts';
 import { AttendancePanel } from '../admin/AttendancePanel.tsx';
-import { parseAdminView, type AdminView } from '../admin/admin-navigation.ts';
+import { parseAdminView, trainerIdOf, type AdminView } from '../admin/admin-navigation.ts';
+import { TrainerDetailPanel } from '../admin/TrainerDetailPanel.tsx';
 import { TrainerAlertsPanel } from '../trainers/TrainerAlertsPanel.tsx';
 import { ProgressPanel } from '../workouts/ProgressPanel.tsx';
 import { getWorkoutProgress } from '../workouts/progress.ts';
@@ -310,7 +311,7 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
         type="button"
         className="nav-item"
         disabled={busy}
-        aria-current={!settings && view === 'trainers' ? 'page' : undefined}
+        aria-current={!settings && (view === 'trainers' || trainerIdOf(view) !== null) ? 'page' : undefined}
         onClick={goTrainers}
       >
         <Icon name="users" />
@@ -454,7 +455,9 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
               : view === 'attendance'
               ? <AttendancePanel />
               : view === 'trainers'
-              ? <TrainerAccountsPanel onBusyChange={onBusyChange} onCreate={goDestination} />
+              ? <TrainerAccountsPanel onBusyChange={onBusyChange} onCreate={goDestination} onOpen={id => goView(`trainers/${id}`)} />
+              : trainerIdOf(view) !== null
+              ? <TrainerDetailPanel key={view} trainerId={trainerIdOf(view)!} onBack={goTrainers} />
               : <>
                 <header className="page-head"><h1 id="page-title" tabIndex={-1}>Hola, {user.firstName}</h1></header>
                 <div className="home-links">

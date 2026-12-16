@@ -3,9 +3,11 @@ import { disableTrainer, getTrainerAccounts, type TrainerAccount } from './train
 import { Dialog } from '../ui/Dialog.tsx';
 
 /** US-020: el administrador consulta los entrenadores y los da de baja. */
-export function TrainerAccountsPanel({ onBusyChange, onCreate }: {
+export function TrainerAccountsPanel({ onBusyChange, onCreate, onOpen }: {
   onBusyChange: (busy: boolean) => void;
   onCreate: () => void;
+  /** US-028: abre la ficha del entrenador. */
+  onOpen: (id: number) => void;
 }) {
   const [accounts, setAccounts] = useState<TrainerAccount[] | null>(null);
   const [loading, setLoading] = useState(true),
@@ -97,13 +99,17 @@ export function TrainerAccountsPanel({ onBusyChange, onCreate }: {
       <ul className="list" aria-label="Entrenadores">
         {accounts.map(account => <li key={account.id}>
           <div className="routine-row">
-            <span className="row-copy">
+            <button type="button" className="row-copy row-open" disabled={saving} onClick={() => onOpen(account.id)}>
               <span className="row-title">{account.firstName} {account.lastName}{account.disabled && <span className="status-label"> Dado de baja</span>}</span>
               <span className="row-meta">
-                {account.email} · {account.studentCount === 1 ? '1 alumno' : account.studentCount + ' alumnos'}
-                {account.availability ? ' · ' + account.availability : ''}
+                {account.email}{account.availability ? ' · ' + account.availability : ''}
               </span>
-            </span>
+              <span className="row-meta">
+                {account.studentCount === 1 ? '1 alumno' : account.studentCount + ' alumnos'}
+                {account.studentCount > 0 && ` · ${account.activeStudents} ${account.activeStudents === 1 ? 'activo' : 'activos'}`}
+                {account.expiredPrograms > 0 && <span className="student-attention"> · {account.expiredPrograms} {account.expiredPrograms === 1 ? 'programa vencido' : 'programas vencidos'}</span>}
+              </span>
+            </button>
             {!account.disabled &&
               <button
                 type="button"

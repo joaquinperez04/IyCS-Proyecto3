@@ -341,3 +341,11 @@ Están descriptas en sus secciones: historial (US-016), progreso (US-017), segui
 - **Migraciones:** van en `backend/src/infrastructure/database/migrations` con `transaction = false`, se registran en `database.module.ts` y consultan `information_schema` antes de cada paso para poder retomarse.
 - **Tests por etapa:** cada etapa incluye tests de dominio, de casos de uso y HTTP con MySQL.
 - **Documentación:** cada decisión técnica nueva se agrega a este documento, en la sección de su etapa.
+
+## Desempeño de los entrenadores (US-028)
+
+- **Sin cumplimiento:** se descartó mostrar el cumplimiento (US-021) al administrador; mide cómo se hizo lo indicado, no la carga del entrenador.
+- **Activo:** el alumno finalizó un entrenamiento en los últimos 7 días (`INACTIVE_DAYS`). Inactivos = vinculados − activos. Es el estado de hoy, sin período.
+- **Programa vencido:** el programa activo del alumno tiene fecha de fin anterior a hoy. «Mis alumnos» del entrenador también lo marca.
+- **API (administrador):** `GET users/trainer-accounts` suma `activeStudents` y `expiredPrograms`; `GET users/trainer-accounts/:id` devuelve además `pendingRequests` y los alumnos vinculados. Solo consulta: no expone notas privadas.
+- **Interfaz:** cada fila de «Entrenadores» abre la ficha (`#trainers/<id>`), con tarjetas, los alumnos que necesitan atención y el resto plegado.

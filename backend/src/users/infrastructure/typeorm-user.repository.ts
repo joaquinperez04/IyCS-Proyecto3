@@ -38,16 +38,28 @@ export class TypeOrmUserRepository extends UserRepository {
     }) as Promise<SavedUser[]>;
   }
 
-  async findTrainerAccounts(): Promise<TrainerAccount[]> {
-    const rows: (Omit<TrainerAccount, 'disabled' | 'studentCount'> & { disabledAt: Date | null; studentCount: string | number })[] = await this.dataSource.query(`
+  async findTrainerAccounts(activeSince: string, today: string): Promise<TrainerAccount[]> {
+    type Counts = 'studentCount' | 'activeStudents' | 'expiredPrograms';
+    const rows: (Omit<TrainerAccount, 'disabled' | Counts> & { disabledAt: Date | null } & Record<Counts, string | number>)[] = await this.dataSource.query(`
       SELECT u.id, u.first_name AS firstName, u.last_name AS lastName, u.email, u.availability,
-             u.disabled_at AS disabledAt, COUNT(a.student_id) AS studentCount
-      FROM users u LEFT JOIN trainer_assignments a ON a.trainer_id = u.id
+             u.disabled_at AS disabledAt, COUNT(s.studentId) AS studentCount,
+             COALESCE(SUM(s.lastWorkoutDate > ?), 0) AS activeStudents, COALESCE(SUM(s.activeProgramEnd < ?), 0) AS expiredPrograms
+      FROM users u
+      LEFT JOIN (
+        SELECT a.trainer_id AS trainerId, a.student_id AS studentId,
+               (SELECT MAX(w.workout_date) FROM workouts w WHERE w.student_id = a.student_id AND w.status = 'completed') AS lastWorkoutDate,
+               (SELECT p.end_date FROM training_plans pl JOIN training_programs p ON p.plan_id = pl.id AND p.deleted_at IS NULL AND p.status = 'active'
+                WHERE pl.student_id = a.student_id AND pl.deleted_at IS NULL LIMIT 1) AS activeProgramEnd
+        FROM trainer_assignments a
+      ) s ON s.trainerId = u.id
       WHERE u.role = 'trainer'
       GROUP BY u.id
       ORDER BY u.disabled_at IS NOT NULL, u.last_name, u.first_name, u.id
-    `);
-    return rows.map(({ disabledAt, studentCount, ...trainer }) => ({ ...trainer, disabled: disabledAt !== null, studentCount: Number(studentCount) }));
+    `, [activeSince, today]);
+    return rows.map(({ disabledAt, studentCount, activeStudents, expiredPrograms, ...trainer }) => ({
+      ...trainer, disabled: disabledAt !== null,
+      studentCount: Number(studentCount), activeStudents: Number(activeStudents), expiredPrograms: Number(expiredPrograms),
+    }));
   }
 
   disableTrainer(id: number, now: Date): Promise<{ status: 'disabled'; endedAssignments: number } | { status: 'not-found' | 'already-disabled' }> {
