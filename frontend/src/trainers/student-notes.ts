@@ -1,3 +1,4 @@
+import { apiBaseUrl } from '../api.ts';
 import { isRecordWithKeys } from '../validation.ts';
 import { isId } from './student-tracking.ts';
 
@@ -32,7 +33,7 @@ async function request(studentId: number, path: string, method: 'GET' | 'POST' |
   if (!isId(studentId)) throw new StudentNoteError('Seleccioná un alumno válido.');
   let response: Response;
   try {
-    response = await fetch(`http://127.0.0.1:3000/users/students/${studentId}/notes${path}`, {
+    response = await fetch(`${apiBaseUrl}/users/students/${studentId}/notes${path}`, {
       credentials: 'include', method,
       ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
       signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),

@@ -1,3 +1,5 @@
+import { apiBaseUrl } from '../api.ts';
+
 export interface TrainingPlan {
   id: number;
   studentId: number;
@@ -44,7 +46,7 @@ async function request(studentId: number, signal: AbortSignal, method: 'GET' | '
   if ((method === 'PUT' || method === 'DELETE') && !isId(planId)) throw new TrainingPlanError('Seleccioná un plan válido.');
   let response: Response;
   try {
-    response = await fetch(`http://127.0.0.1:3000/users/students/${studentId}/plans${planId === undefined ? '' : '/' + planId}`, {
+    response = await fetch(`${apiBaseUrl}/users/students/${studentId}/plans${planId === undefined ? '' : '/' + planId}`, {
       credentials: 'include', method,
       ...(input ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: input.name, objective: input.objective }) } : {}),
       signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),

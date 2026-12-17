@@ -1,3 +1,4 @@
+import { apiBaseUrl } from '../api.ts';
 import { isWorkout, isWorkoutSummary, type Workout, type WorkoutSummary } from '../workouts/workouts.ts';
 import { isExerciseProgress, type ExerciseProgress } from '../workouts/progress.ts';
 
@@ -27,7 +28,7 @@ export async function getJson(path: string, signal: AbortSignal): Promise<unknow
   let response: Response;
 
   try {
-    response = await fetch(`http://127.0.0.1:3000/users/${path}`, {
+    response = await fetch(`${apiBaseUrl}/users/${path}`, {
       method: 'GET',
       credentials: 'include',
       signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),

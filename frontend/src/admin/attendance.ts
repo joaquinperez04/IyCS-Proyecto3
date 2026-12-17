@@ -1,3 +1,4 @@
+import { apiBaseUrl } from '../api.ts';
 import { isRecordWithKeys } from '../validation.ts';
 
 /** US-022 y US-027: reporte de asistencia y ocupación de alumnos para el administrador. */
@@ -106,7 +107,7 @@ export async function getPeriodReport<T extends { period: AttendancePeriod }>(
   let response: Response;
 
   try {
-    response = await fetch('http://127.0.0.1:3000/users/attendance' + path + query, {
+    response = await fetch(apiBaseUrl + '/users/attendance' + path + query, {
       method: 'GET',
       credentials: 'include',
       signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),

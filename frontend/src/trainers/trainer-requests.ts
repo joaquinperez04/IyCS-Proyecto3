@@ -1,3 +1,4 @@
+import { apiBaseUrl } from '../api.ts';
 import { isTrainerSummary, type TrainerSummary } from './trainers.ts';
 
 export type StudentTrainerState =
@@ -32,7 +33,7 @@ function invalidResponse(): never {
 async function request(path: string, method: string, signal: AbortSignal, expectedStatus: number, body?: unknown): Promise<unknown> {
   let response: Response;
   try {
-    response = await fetch('http://127.0.0.1:3000/users/trainer-requests' + path, {
+    response = await fetch(apiBaseUrl + '/users/trainer-requests' + path, {
       method, credentials: 'include',
       ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
       signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),

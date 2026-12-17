@@ -1,3 +1,4 @@
+import { apiBaseUrl } from '../api.ts';
 import { isRecordWithKeys } from '../validation.ts';
 
 /** US-029: actividad de los alumnos al día de hoy, para el administrador. */
@@ -38,7 +39,7 @@ export function isStudentActivity(value: unknown): value is StudentActivity {
 export async function getStudentActivity(signal: AbortSignal): Promise<StudentActivity> {
   let response: Response;
   try {
-    response = await fetch('http://127.0.0.1:3000/users/attendance/students', {
+    response = await fetch(apiBaseUrl + '/users/attendance/students', {
       credentials: 'include',
       signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
     });
