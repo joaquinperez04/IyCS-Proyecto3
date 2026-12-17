@@ -1,3 +1,5 @@
+import { apiBaseUrl } from '../api.ts';
+
 /** US-019: finalización de la vinculación entre alumno y entrenador. */
 export class TrainerAssignmentError extends Error {
   readonly status: number;
@@ -11,7 +13,7 @@ async function end(path: string, signal: AbortSignal): Promise<void> {
   let response: Response;
 
   try {
-    response = await fetch('http://127.0.0.1:3000/users/trainer-assignments/' + path, {
+    response = await fetch(apiBaseUrl + '/users/trainer-assignments/' + path, {
       method: 'DELETE',
       credentials: 'include',
       signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
