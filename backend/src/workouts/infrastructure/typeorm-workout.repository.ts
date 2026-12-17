@@ -298,6 +298,21 @@ export class TypeOrmWorkoutRepository extends WorkoutRepository {
     }));
   }
 
+  async equipmentUses(from: string, to: string): Promise<{ equipment: string; date: string; usedAt: Date }[]> {
+    // Una fila por ejercicio con al menos una serie hecha; series viejas sin hora toman el inicio del entrenamiento.
+    const rows: Row[] = await this.db.query(`
+      SELECT x.equipment, w.workout_date AS date, COALESCE(MIN(s.recorded_at), w.started_at) AS usedAt
+      FROM workouts w
+      JOIN users u ON u.id = w.student_id AND u.role = 'student'
+      JOIN workout_exercises e ON e.workout_id = w.id
+      JOIN workout_sets s ON s.workout_exercise_id = e.id AND s.status = 'done'
+      JOIN exercises x ON x.id = e.exercise_id
+      WHERE w.status = 'completed' AND w.workout_date BETWEEN ? AND ?
+      GROUP BY e.id, x.equipment, w.workout_date, w.started_at
+    `, [from, to]);
+    return rows.map((row) => ({ equipment: row.equipment as string, date: row.date as string, usedAt: row.usedAt as Date }));
+  }
+
   async completedVisits(from: string, to: string): Promise<{ studentId: number; date: string; startedAt: Date; endedAt: Date }[]> {
     const rows: Row[] = await this.db.query(`
       SELECT w.student_id AS studentId, w.workout_date AS date, w.started_at AS startedAt, w.ended_at AS endedAt

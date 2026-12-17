@@ -91,7 +91,14 @@ export function getAttendanceFieldErrors(period: AttendancePeriod): AttendanceFi
 }
 
 /** Sin período, el servidor usa los últimos 28 días hasta hoy. */
-export async function getAttendanceReport(period: AttendancePeriod | null, signal: AbortSignal): Promise<AttendanceReport> {
+export function getAttendanceReport(period: AttendancePeriod | null, signal: AbortSignal): Promise<AttendanceReport> {
+  return getPeriodReport('', isAttendanceReport, 'la asistencia', period, signal);
+}
+
+/** Reportes del administrador con período (`users/attendance` + `path`): misma validación y mismos errores. */
+export async function getPeriodReport<T extends { period: AttendancePeriod }>(
+  path: string, isValid: (value: unknown) => value is T, subject: string, period: AttendancePeriod | null, signal: AbortSignal,
+): Promise<T> {
   if (period && Object.keys(getAttendanceFieldErrors(period)).length) {
     throw new AttendanceError('Revisá el período del reporte.', 400, getAttendanceFieldErrors(period));
   }
@@ -99,13 +106,13 @@ export async function getAttendanceReport(period: AttendancePeriod | null, signa
   let response: Response;
 
   try {
-    response = await fetch('http://127.0.0.1:3000/users/attendance' + query, {
+    response = await fetch('http://127.0.0.1:3000/users/attendance' + path + query, {
       method: 'GET',
       credentials: 'include',
       signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
     });
   } catch {
-    throw new AttendanceError('No se pudo consultar la asistencia. Revisá la conexión.');
+    throw new AttendanceError(`No se pudo consultar ${subject}. Revisá la conexión.`);
   }
 
   if (!response.ok) {
@@ -122,13 +129,13 @@ export async function getAttendanceReport(period: AttendancePeriod | null, signa
     throw new AttendanceError(
       response.status === 400 ? 'Revisá el período del reporte.' :
         response.status === 401 ? 'Tu sesión venció. Volvé a iniciar sesión.' :
-          response.status === 403 ? 'No tenés permiso para ver la asistencia.' : 'No se pudo consultar la asistencia. Intentá nuevamente.',
+          response.status === 403 ? `No tenés permiso para ver ${subject}.` : `No se pudo consultar ${subject}. Intentá nuevamente.`,
       response.status, fieldErrors,
     );
   }
 
   const value: unknown = await response.json().catch(() => invalid());
-  if (!isAttendanceReport(value) || (period && (value.period.from !== period.from || value.period.to !== period.to))) invalid();
+  if (!isValid(value) || (period && (value.period.from !== period.from || value.period.to !== period.to))) invalid();
   return value;
 }
 
@@ -146,14 +153,14 @@ export function intensity(value: number, max: number): number {
   return max <= 0 ? 0 : Math.round(value / max * 100) / 100;
 }
 
-/** Día y hora (índice desde la apertura) con más ocupación promedio; null si no hay. Ante empate, el primero. */
-export function peakHour(report: AttendanceReport): { weekday: number; hour: number; value: number } | null {
+/** Día (1 = lunes) y hora (índice desde la apertura) con el valor más alto; null si todo es 0. Ante empate, el primero. */
+export function peakHour(days: number[][]): { weekday: number; hour: number; value: number } | null {
   let best: { weekday: number; hour: number; value: number } | null = null;
-  for (const day of report.weekdays) {
-    day.hourly.forEach((value, hour) => {
-      if (value > 0 && (!best || value > best.value)) best = { weekday: day.weekday, hour, value };
+  days.forEach((hours, index) => {
+    hours.forEach((value, hour) => {
+      if (value > 0 && (!best || value > best.value)) best = { weekday: index + 1, hour, value };
     });
-  }
+  });
   return best;
 }
 

@@ -128,6 +128,14 @@
   .heat-cell.heat-strong { color:var(--color-brand-foreground); font-weight:700; }
   .attendance-heat-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; margin-bottom:10px; }
   .attendance-details { margin-top:20px; }
+  .equipment-ranking { display:grid; gap:4px; margin:12px 0 0; padding:0; list-style:none; }
+  .equipment-row { display:grid; grid-template-columns:1fr auto; gap:4px 12px; width:100%; padding:10px 4px; border:0; border-radius:8px; background:transparent; color:inherit; text-align:left; cursor:pointer; }
+  .equipment-row:hover,.equipment-row[aria-expanded="true"] { background:var(--color-panel); }
+  .equipment-name { font-weight:600; }
+  .equipment-count { color:var(--color-muted); font-size:14px; }
+  .equipment-bar { grid-column:1 / -1; height:8px; border-radius:4px; background:var(--color-line); overflow:hidden; }
+  .equipment-bar span { display:block; width:var(--bar); height:100%; border-radius:4px; background:var(--color-brand); }
+  .equipment-detail { padding:4px 4px 16px; }
   .compact-list { display:grid; margin:0; padding:0; list-style:none; }
   .compact-list li { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 12px; padding:10px 2px; border-bottom:1px solid var(--color-line); }
   .compact-list .row-title { font-size:15px; }

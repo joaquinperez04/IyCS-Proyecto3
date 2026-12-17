@@ -93,10 +93,10 @@ export function parseAttendancePeriod(rawFrom: unknown, rawTo: unknown, today: s
   return { from: from as string, to: to as string };
 }
 
-const OPEN_HOUR = ATTENDANCE_SLOTS[0].from, CLOSE_HOUR = ATTENDANCE_SLOTS[ATTENDANCE_SLOTS.length - 1].to;
+export const OPEN_HOUR = ATTENDANCE_SLOTS[0].from, CLOSE_HOUR = ATTENDANCE_SLOTS[ATTENDANCE_SLOTS.length - 1].to;
 
 /** Hora dentro del horario (0 = 8 h); lo que cae fuera cuenta en la primera o la última, como `slotOf`. */
-function openHourOf(hour: number): number {
+export function openHourOf(hour: number): number {
   return Math.min(Math.max(hour, OPEN_HOUR), CLOSE_HOUR - 1) - OPEN_HOUR;
 }
 
