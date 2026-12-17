@@ -48,9 +48,9 @@ test('US-022: valida el período antes de consultar y traduce los errores del se
 });
 
 test('US-022: resume la franja más concurrida y da formato a días y horas', () => {
-  assert.deepEqual(peakHour(report), { weekday: 3, hour: 12, value: 1.5 });
+  assert.deepEqual(peakHour(report.weekdays.map(entry => entry.hourly)), { weekday: 3, hour: 12, value: 1.5 });
   assert.deepEqual([formatMinutes(75), formatMinutes(60), formatMinutes(45)], ['1 h 15 min', '1 h', '45 min']);
-  assert.equal(peakHour({ ...report, attendances: 0, weekdays: report.weekdays.map(entry => day(entry.weekday)) }), null);
+  assert.equal(peakHour([[0, 0], [0, 0]]), null);
   assert.equal(formatSlot({ from: 8, to: 10 }), '08 a 10 h');
   assert.equal(formatShortDate('2026-12-07'), '07/12');
   assert.deepEqual([intensity(2, 4), intensity(0, 0)], [0.5, 0]);

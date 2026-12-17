@@ -1,94 +1,27 @@
-import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
-import {
-  formatMinutes, formatShortDate, formatSlot, getAttendanceFieldErrors, getAttendanceReport, intensity, shiftDays, WEEKDAY_NAMES,
-  AttendanceError, type AttendanceFieldErrors, type AttendancePeriod, type AttendanceReport, type HeatMode,
-} from './attendance.ts';
+import { useState, type CSSProperties } from 'react';
+import { formatMinutes, formatShortDate, formatSlot, getAttendanceReport, intensity, WEEKDAY_NAMES, type HeatMode } from './attendance.ts';
+import { usePeriodReport } from './period-report.tsx';
 import { formatWorkoutDate } from '../workouts/workouts.ts';
 import { Icon } from '../ui/Icon.tsx';
-import { OccupancyChart } from './OccupancyChart.tsx';
+import { HourlyChart } from './HourlyChart.tsx';
 
 /** US-022 y US-027: asistencia por semana y mapa de calor por día y franja (llegadas u ocupación), para el administrador. */
 export function AttendancePanel() {
-  const [period, setPeriod] = useState<AttendancePeriod | null>(null);
-  const [draft, setDraft] = useState<AttendancePeriod>({ from: '', to: '' });
-  const [report, setReport] = useState<AttendanceReport | null>(null);
-  const [loading, setLoading] = useState(true),
-    [error, setError] = useState(''),
-    [fieldErrors, setFieldErrors] = useState<AttendanceFieldErrors>({}),
-    [attempt, setAttempt] = useState(0),
-    [mode, setMode] = useState<HeatMode>('occupancy');
-
-  useEffect(() => {
-    const controller = new AbortController();
-    setLoading(true);
-    setError('');
-    getAttendanceReport(period, controller.signal)
-      .then(value => {
-        if (!controller.signal.aborted) {
-          setReport(value);
-          setDraft(value.period);
-        }
-      })
-      .catch((failure: unknown) => {
-        if (!controller.signal.aborted) {
-          setError(failure instanceof Error ? failure.message : 'No se pudo consultar la asistencia.');
-          setFieldErrors(failure instanceof AttendanceError ? failure.fieldErrors : {});
-        }
-      })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-
-    return () => controller.abort();
-  }, [period, attempt]);
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    const errors = getAttendanceFieldErrors(draft);
-    setFieldErrors(errors);
-    if (Object.keys(errors).length === 0) setPeriod({ ...draft });
-  };
-  // Los atajos toman como fin el último día consultado (por defecto, hoy según el servidor).
-  const end = report?.period.to;
-  const quick = (days: number) => end && setPeriod({ from: shiftDays(end, 1 - days), to: end });
+  const { report, loading, failed, controls } = usePeriodReport('attendance', 'la asistencia', getAttendanceReport);
+  const [mode, setMode] = useState<HeatMode>('occupancy');
 
   const maxWeek = Math.max(0, ...(report?.weeks.map(week => week.attendances) ?? []));
   const maxCell = Math.max(0, ...(report?.weekdays.flatMap(day => day[mode]) ?? []));
 
   return <section aria-label="Asistencia" aria-busy={loading}>
     <p className="context">Alumnos que finalizaron al menos un entrenamiento, una vez por día</p>
-    <form className="attendance-period" onSubmit={submit} noValidate>
-      {(['from', 'to'] as const).map(field => <div key={field}>
-        <label htmlFor={'attendance-' + field}>{field === 'from' ? 'Desde' : 'Hasta'}</label>
-        <input
-          id={'attendance-' + field}
-          type="date"
-          className="field"
-          value={draft[field]}
-          disabled={loading}
-          aria-invalid={Boolean(fieldErrors[field])}
-          aria-describedby={fieldErrors[field] ? 'attendance-' + field + '-error' : undefined}
-          onChange={event => setDraft(value => ({ ...value, [field]: event.target.value }))}
-        />
-        {fieldErrors[field] && <p id={'attendance-' + field + '-error'} className="field-error">{fieldErrors[field]}</p>}
-      </div>)}
-      <div className="form-actions">
-        <button type="submit" className="primary" disabled={loading}>Consultar</button>
-        <button type="button" className="secondary" disabled={loading || !end} onClick={() => quick(28)}>Últimas 4 semanas</button>
-        <button type="button" className="secondary" disabled={loading || !end} onClick={() => quick(91)}>Últimos 3 meses</button>
-      </div>
-    </form>
-    {loading && <p role="status" className="notice muted">Consultando asistencia…</p>}
-    {error &&
-      <div className="notice">
-        <p role="alert" className="text-danger">{error}</p>
-        {Object.keys(fieldErrors).length === 0 &&
-          <button type="button" className="secondary" disabled={loading} onClick={() => setAttempt(value => value + 1)}>Reintentar</button>}
-      </div>}
-    {!error && report && report.attendances === 0 &&
+    {controls}
+    {!failed && report && report.attendances === 0 &&
       <div className="empty">
         <h2>Sin asistencias en el período</h2>
         <p>Ningún alumno inició entrenamientos entre el {formatWorkoutDate(report.period.from)} y el {formatWorkoutDate(report.period.to)}. Probá con otro período.</p>
       </div>}
-    {!error && report && report.attendances > 0 &&
+    {!failed && report && report.attendances > 0 &&
       <>
         <dl className="progress-stats">
           <div><dt>Asistencias</dt><dd>{report.attendances}</dd></div>
@@ -98,7 +31,8 @@ export function AttendancePanel() {
         </dl>
 
         <h2 className="attendance-title">Ocupación por hora</h2>
-        <OccupancyChart key={report.period.from + report.period.to} report={report} />
+        <HourlyChart key={report.period.from + report.period.to} days={report.weekdays.map(day => day.hourly)} open={report.slots[0].from}
+          describe={value => value.toLocaleString('es-AR') + ' alumnos en promedio'} />
 
         <h2 className="attendance-title">Por semana</h2>
         <div className="table-scroll">

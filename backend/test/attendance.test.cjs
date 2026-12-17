@@ -121,6 +121,13 @@ test('US-022: HTTP y MySQL cuentan alumno y día una sola vez, solo para el admi
   assert.ok(activity.students >= 2 && activity.students === activity.withTrainer + activity.withoutTrainer);
   assert.equal(activity.students, activity.active + activity.inactive + activity.neverTrained);
   assert.equal((await call('attendance/students', trainer.cookie)).status, 403);
+  // US-030: uso del equipamiento, solo para el administrador; el total coincide con la suma del ranking.
+  response = await call('attendance/equipment?from=2001-01-01&to=2001-01-14', admin.cookie);
+  assert.equal(response.status, 200);
+  const equipment = await response.json();
+  assert.equal(equipment.uses, equipment.equipment.reduce((sum, item) => sum + item.uses, 0));
+  assert.equal((await call('attendance/equipment?from=2001-01-14&to=2001-01-01', admin.cookie)).status, 400);
+  assert.equal((await call('attendance/equipment', ana.cookie)).status, 403);
   assert.equal((await call('attendance')).status, 401);
 });
 
@@ -136,4 +143,19 @@ test('US-029: resume la actividad de los alumnos y ordena a los que están en ri
   assert.deepEqual(activity.atRisk.map((item) => [item.lastName, item.daysWithoutTraining, item.trainerName]), [['Lejos', 45, 'Noah Delpino']]);
   const edge = buildStudentActivity([row(6, 'Borde', '2026-12-02')], '2026-12-16');
   assert.deepEqual(edge.atRisk.map((item) => item.daysWithoutTraining), [14]);
+});
+
+test('US-030: cuenta un uso por ejercicio realizado, sin equipamiento que no se compra, con sus horarios', async () => {
+  const { buildEquipmentReport } = await import('../dist/workouts/domain/equipment-usage.js');
+  // 2026-12-14 es lunes. Dos ejercicios con barra en el mismo entrenamiento suman 2.
+  const report = buildEquipmentReport([
+    { equipment: 'Barra', date: '2026-12-14', hour: 18 }, { equipment: 'Barra', date: '2026-12-14', hour: 19 },
+    { equipment: 'Mancuerna', date: '2026-12-15', hour: 7 }, { equipment: 'Peso corporal', date: '2026-12-15', hour: 9 },
+    { equipment: 'Barra', date: '2026-12-30', hour: 9 },
+  ], { from: '2026-12-14', to: '2026-12-20' });
+  assert.equal(report.uses, 3);
+  assert.deepEqual(report.equipment.map((item) => [item.equipment, item.uses, item.percent]), [['Barra', 2, 67], ['Mancuerna', 1, 33]]);
+  // Por hora desde las 8: la barra a las 18 y 19 del lunes; la mancuerna a las 7 cuenta en la primera hora del martes.
+  assert.deepEqual([report.equipment[0].hourly[0][10], report.equipment[0].hourly[0][11], report.equipment[1].hourly[1][0]], [1, 1, 1]);
+  assert.deepEqual(buildEquipmentReport([], { from: '2026-12-14', to: '2026-12-14' }), { period: { from: '2026-12-14', to: '2026-12-14' }, uses: 0, equipment: [] });
 });

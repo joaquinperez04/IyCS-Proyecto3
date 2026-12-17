@@ -71,6 +71,8 @@ export abstract class WorkoutRepository {
   abstract attendanceStarts(from: string, to: string): Promise<{ studentId: number; date: string; firstStartedAt: Date }[]>;
   /** US-029: alumnos habilitados con su entrenador y su último entrenamiento finalizado. */
   abstract studentActivity(): Promise<StudentActivityRow[]>;
+  /** US-030: ejercicios realizados en entrenamientos finalizados del período, con su equipamiento y la hora de su primera serie hecha. */
+  abstract equipmentUses(from: string, to: string): Promise<{ equipment: string; date: string; usedAt: Date }[]>;
   /** US-027: entrenamientos finalizados de alumnos en el período, con inicio y fin. */
   abstract completedVisits(from: string, to: string): Promise<{ studentId: number; date: string; startedAt: Date; endedAt: Date }[]>;
 }

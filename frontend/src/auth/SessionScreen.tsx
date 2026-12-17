@@ -243,6 +243,9 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
     setView(next);
   }
   const goTrainers = () => goView('trainers');
+  // Cada pestaña de Reportes tiene su dirección.
+  const reportViews = { attendance: 'attendance', students: 'student-activity', equipment: 'equipment-usage' } as const;
+  const reportTab = (Object.keys(reportViews) as (keyof typeof reportViews)[]).find(tab => reportViews[tab] === view) ?? null;
   const goAttendance = () => goView('attendance');
   const goCatalog = () => goView('catalog');
   const goSettings = () => {
@@ -333,7 +336,7 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
         type="button"
         className="nav-item"
         disabled={busy}
-        aria-current={!settings && (view === 'attendance' || view === 'student-activity') ? 'page' : undefined}
+        aria-current={!settings && reportTab !== null ? 'page' : undefined}
         onClick={goAttendance}
       >
         <Icon name="chart" />
@@ -452,8 +455,8 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
             ? <RegistrationForm accountType="trainer" />
             : view === 'catalog'
               ? <ExerciseCatalogPanel onBusyChange={onBusyChange} />
-              : view === 'attendance' || view === 'student-activity'
-              ? <ReportsPanel tab={view === 'attendance' ? 'attendance' : 'students'} onTab={tab => goView(tab === 'attendance' ? 'attendance' : 'student-activity')} />
+              : reportTab !== null
+              ? <ReportsPanel tab={reportTab} onTab={tab => goView(reportViews[tab])} />
               : view === 'trainers'
               ? <TrainerAccountsPanel onBusyChange={onBusyChange} onCreate={goDestination} onOpen={id => goView(`trainers/${id}`)} />
               : trainerIdOf(view) !== null
@@ -485,7 +488,7 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
                   <button className="routine-row" onClick={goAttendance}>
                     <span className="row-copy">
                       <span className="row-title">Reportes</span>
-                      <span className="row-meta">Asistencia, ocupación del gimnasio y actividad de los alumnos</span>
+                      <span className="row-meta">Asistencia, ocupación, actividad de los alumnos y uso del equipamiento</span>
                     </span>
                     <Icon name="chevron" />
                   </button>

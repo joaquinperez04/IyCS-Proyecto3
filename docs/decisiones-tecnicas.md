@@ -356,3 +356,12 @@ Están descriptas en sus secciones: historial (US-016), progreso (US-017), segui
 - **Criterios:** activo = entrenó en los últimos 7 días; inactivo = entrenó alguna vez pero no en los últimos 7 días; en riesgo de abandono = 14 días o más sin entrenar. Se excluyen las cuentas deshabilitadas.
 - **API (administrador):** `GET users/attendance/students`.
 - **Interfaz:** «Asistencia» pasa a «Reportes», con pestañas Asistencia (`#attendance`) y Alumnos (`#student-activity`).
+
+## Uso del equipamiento (US-030)
+
+- **Un uso = un ejercicio realizado** (al menos una serie hecha) de un entrenamiento finalizado. Dos ejercicios con barra en el mismo entrenamiento suman 2; las series no suman.
+- **Solo equipamiento que se compra:** se excluyen «Peso corporal», «Con lastre» y «Asistido».
+- **Horario:** la hora de la primera serie hecha del ejercicio (`workout_sets.recorded_at`); si no tiene, el inicio del entrenamiento. Por hora de 8 a 22, como la ocupación.
+- **API (administrador):** `GET users/attendance/equipment?from=&to=`, con el mismo período que Asistencia.
+- **Interfaz:** pestaña Equipamiento en Reportes (`#equipment-usage`): ranking con barras horizontales; al tocar un equipo se despliega su gráfico por hora. El selector de período y el gráfico por hora se comparten con Asistencia.
+- **Deuda técnica:** «Máquina» agrupa máquinas distintas (ver `pendientes.md`).

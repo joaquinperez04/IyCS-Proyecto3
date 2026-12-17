@@ -1,7 +1,7 @@
 /** Pantallas del administrador. Se guardan en la dirección (`#…`) para que recargar no vuelva al inicio. */
-export type AdminView = 'home' | 'create-trainer' | 'catalog' | 'trainers' | 'attendance' | 'student-activity' | `trainers/${number}`;
+export type AdminView = 'home' | 'create-trainer' | 'catalog' | 'trainers' | 'attendance' | 'student-activity' | 'equipment-usage' | `trainers/${number}`;
 
-const views: readonly AdminView[] = ['create-trainer', 'catalog', 'trainers', 'attendance', 'student-activity'];
+const views: readonly AdminView[] = ['create-trainer', 'catalog', 'trainers', 'attendance', 'student-activity', 'equipment-usage'];
 
 export function parseAdminView(hash: string): AdminView {
   const value = hash.replace(/^#/, '');
