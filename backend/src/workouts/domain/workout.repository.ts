@@ -1,3 +1,4 @@
+import type { StudentActivityRow } from './student-activity.js';
 import type { MeasurementType } from '../../plans/domain/routine-exercise.js';
 import type { Workout, WorkoutSetRecord, WorkoutSourceRoutine, WorkoutStatus, WorkoutSummary } from './workout.js';
 import type { ProgressSet } from './workout-progress.js';
@@ -68,4 +69,10 @@ export abstract class WorkoutRepository {
   abstract closeIdle(idleSince: Date): Promise<number>;
   /** US-022: primer inicio de cada alumno por día entre dos fechas inclusive, solo de entrenamientos finalizados. */
   abstract attendanceStarts(from: string, to: string): Promise<{ studentId: number; date: string; firstStartedAt: Date }[]>;
+  /** US-029: alumnos habilitados con su entrenador y su último entrenamiento finalizado. */
+  abstract studentActivity(): Promise<StudentActivityRow[]>;
+  /** US-030: ejercicios realizados en entrenamientos finalizados del período, con su equipamiento y la hora de su primera serie hecha. */
+  abstract equipmentUses(from: string, to: string): Promise<{ equipment: string; date: string; usedAt: Date }[]>;
+  /** US-027: entrenamientos finalizados de alumnos en el período, con inicio y fin. */
+  abstract completedVisits(from: string, to: string): Promise<{ studentId: number; date: string; startedAt: Date; endedAt: Date }[]>;
 }

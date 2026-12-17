@@ -1,3 +1,4 @@
+import { apiBaseUrl } from '../api.ts';
 import { isRecordWithKeys } from '../validation.ts';
 
 export interface Exercise {
@@ -190,7 +191,7 @@ async function request(
   let response: Response;
 
   try {
-    response = await fetch('http://127.0.0.1:3000/users/' + path, {
+    response = await fetch(apiBaseUrl + '/users/' + path, {
       method,
       credentials: 'include',
       signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),

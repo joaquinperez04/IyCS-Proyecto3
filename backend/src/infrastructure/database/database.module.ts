@@ -51,6 +51,13 @@ export function validateDatabaseEnvironment(
   return { ...environment, DB_PORT: port };
 }
 
+/** Activa TLS con DB_SSL=true; DB_SSL_CA admite el certificado PEM del proveedor (con saltos de línea o \\n). */
+function databaseSsl(config: ConfigService): { rejectUnauthorized: true; ca?: string } | undefined {
+  if (config.get<string>('DB_SSL') !== 'true') return undefined;
+  const ca = config.get<string>('DB_SSL_CA')?.replace(/\\n/g, '\n');
+  return ca ? { rejectUnauthorized: true, ca } : { rejectUnauthorized: true };
+}
+
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -67,6 +74,8 @@ export function validateDatabaseEnvironment(
         database: config.getOrThrow<string>('MYSQL_DATABASE'),
         username: config.getOrThrow<string>('MYSQL_USER'),
         password: config.getOrThrow<string>('MYSQL_PASSWORD'),
+        // Las bases MySQL administradas en la nube exigen conexiones cifradas.
+        ssl: databaseSsl(config),
         entities: [UserSchema, SessionSchema, TrainerRequestSchema, TrainerAssignmentSchema, TrainingPlanSchema, TrainingProgramSchema, TrainingRoutineSchema, ExerciseSchema, RoutineExerciseSchema],
         migrations: [CreateUsers1792713600000, CreateSessions1792713600001, AddTeacherAvailability1792800000000, CreateTeacherRequests1792800000001, CreateTrainingPlans1792800000002, UniqueTrainingPlanStudent1792800000003, SoftDeleteTrainingPlans1792800000004, CreateTrainingPrograms1792800000005, CreateTrainingRoutines1792800000006, CreateExercises1792800000007, RenameTeachersToTrainers1792800000008, AddRecommendedRir1792800000009, AllowEmptyExerciseDetails1792800000010, ProgramLifecycle1792800000011, RoutineOrderReadiness1792800000012, ExerciseMeasurement1792800000013, DisableUsers1792800000014, CreateWorkouts1792800000015, WorkoutExerciseComment1792800000016, WorkoutDiscard1792800000017, TranslateExerciseDetails1792800000018, CreateStudentNotes1792800000019],
         timezone: 'Z',

@@ -15,8 +15,9 @@ import { TrainerAccountsPanel } from '../trainers/TrainerAccountsPanel.tsx';
 import { WorkoutPanel } from '../workouts/WorkoutPanel.tsx';
 import { WorkoutHistoryPanel } from '../workouts/WorkoutHistoryPanel.tsx';
 import { getWorkoutHistory, getWorkoutsToday } from '../workouts/workouts.ts';
-import { AttendancePanel } from '../admin/AttendancePanel.tsx';
-import { parseAdminView, type AdminView } from '../admin/admin-navigation.ts';
+import { ReportsPanel } from '../admin/ReportsPanel.tsx';
+import { parseAdminView, trainerIdOf, type AdminView } from '../admin/admin-navigation.ts';
+import { TrainerDetailPanel } from '../admin/TrainerDetailPanel.tsx';
 import { TrainerAlertsPanel } from '../trainers/TrainerAlertsPanel.tsx';
 import { ProgressPanel } from '../workouts/ProgressPanel.tsx';
 import { getWorkoutProgress } from '../workouts/progress.ts';
@@ -242,6 +243,9 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
     setView(next);
   }
   const goTrainers = () => goView('trainers');
+  // Cada pestaña de Reportes tiene su dirección.
+  const reportViews = { attendance: 'attendance', students: 'student-activity', equipment: 'equipment-usage' } as const;
+  const reportTab = (Object.keys(reportViews) as (keyof typeof reportViews)[]).find(tab => reportViews[tab] === view) ?? null;
   const goAttendance = () => goView('attendance');
   const goCatalog = () => goView('catalog');
   const goSettings = () => {
@@ -310,7 +314,7 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
         type="button"
         className="nav-item"
         disabled={busy}
-        aria-current={!settings && view === 'trainers' ? 'page' : undefined}
+        aria-current={!settings && (view === 'trainers' || trainerIdOf(view) !== null) ? 'page' : undefined}
         onClick={goTrainers}
       >
         <Icon name="users" />
@@ -332,11 +336,11 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
         type="button"
         className="nav-item"
         disabled={busy}
-        aria-current={!settings && view === 'attendance' ? 'page' : undefined}
+        aria-current={!settings && reportTab !== null ? 'page' : undefined}
         onClick={goAttendance}
       >
         <Icon name="chart" />
-        Asistencia
+        Reportes
       </button>}
   </>;
 
@@ -451,10 +455,12 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
             ? <RegistrationForm accountType="trainer" />
             : view === 'catalog'
               ? <ExerciseCatalogPanel onBusyChange={onBusyChange} />
-              : view === 'attendance'
-              ? <AttendancePanel />
+              : reportTab !== null
+              ? <ReportsPanel tab={reportTab} onTab={tab => goView(reportViews[tab])} />
               : view === 'trainers'
-              ? <TrainerAccountsPanel onBusyChange={onBusyChange} onCreate={goDestination} />
+              ? <TrainerAccountsPanel onBusyChange={onBusyChange} onCreate={goDestination} onOpen={id => goView(`trainers/${id}`)} />
+              : trainerIdOf(view) !== null
+              ? <TrainerDetailPanel key={view} trainerId={trainerIdOf(view)!} onBack={goTrainers} />
               : <>
                 <header className="page-head"><h1 id="page-title" tabIndex={-1}>Hola, {user.firstName}</h1></header>
                 <div className="home-links">
@@ -481,8 +487,8 @@ export function SessionScreen({ user, backendStatus, theme, preferenceSaved, onT
                   </button>
                   <button className="routine-row" onClick={goAttendance}>
                     <span className="row-copy">
-                      <span className="row-title">Asistencia</span>
-                      <span className="row-meta">Métricas por semana, día y franja horaria</span>
+                      <span className="row-title">Reportes</span>
+                      <span className="row-meta">Asistencia, ocupación, actividad de los alumnos y uso del equipamiento</span>
                     </span>
                     <Icon name="chevron" />
                   </button>

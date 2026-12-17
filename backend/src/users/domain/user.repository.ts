@@ -11,6 +11,10 @@ export interface TrainerAccount {
   availability: string | null;
   disabled: boolean;
   studentCount: number;
+  /** US-028: alumnos vinculados que finalizaron un entrenamiento en los últimos 7 días. */
+  activeStudents: number;
+  /** US-028: alumnos vinculados con el programa activo vencido. */
+  expiredPrograms: number;
 }
 
 export class EmailAlreadyRegisteredError extends Error {
@@ -25,7 +29,8 @@ export abstract class UserRepository {
   abstract findById(id: number): Promise<User | null>;
   /** Solo los entrenadores habilitados, que son los que un alumno puede elegir. */
   abstract findTrainers(): Promise<SavedUser[]>;
-  abstract findTrainerAccounts(): Promise<TrainerAccount[]>;
+  /** `activeSince`: un alumno está activo si su último entrenamiento es posterior; `today`: un programa vence antes. */
+  abstract findTrainerAccounts(activeSince: string, today: string): Promise<TrainerAccount[]>;
   abstract save(user: User): Promise<SavedUser>;
   /**
    * Deshabilita al entrenador y, en la misma transacción, finaliza sus vinculaciones, descarta

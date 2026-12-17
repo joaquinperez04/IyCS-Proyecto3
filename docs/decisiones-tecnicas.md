@@ -263,6 +263,7 @@ Se implementó lo mínimo indicado entre paréntesis; conviene confirmarlo:
 - **Dónde vive la lógica:** función pura del dominio (`attendance.ts`, `buildAttendanceReport`). El caso de uso `AttendanceMetrics` convierte el primer inicio en hora local.
 - **API (administrador):** `GET users/attendance?from=&to=`.
 - **Interfaz:** «Asistencia» en el inicio del administrador, con selector de fechas y atajos (4 semanas, 3 meses). Muestra los totales, la franja de mayor concurrencia, la tabla semanal con barras y la grilla sombreada por intensidad.
+- **Ocupación (US-027):** el mismo endpoint suma, por día de la semana y franja, el promedio de alumnos distintos entrenando en ese momento (según `started_at` y `ended_at`, dividido por la cantidad de días de ese tipo en el período) y la duración promedio de los entrenamientos finalizados. Un entrenamiento que termina justo a las 10:00 no ocupa la franja 10–12. También por hora (8 a 22) para un gráfico de barras por día de la semana, con la misma escala para todos los días. La grilla por franja queda plegada debajo y alterna entre Ocupación y Llegadas.
 - **Tests:** el helper `test/helpers/tracking-app.cjs` usa por defecto un `routine_id` alto y aleatorio, para no chocar con la restricción de una rutina completada por día.
 
 ## Avisos de vencimiento de programas (etapa 8, US-023)
@@ -340,3 +341,27 @@ Están descriptas en sus secciones: historial (US-016), progreso (US-017), segui
 - **Migraciones:** van en `backend/src/infrastructure/database/migrations` con `transaction = false`, se registran en `database.module.ts` y consultan `information_schema` antes de cada paso para poder retomarse.
 - **Tests por etapa:** cada etapa incluye tests de dominio, de casos de uso y HTTP con MySQL.
 - **Documentación:** cada decisión técnica nueva se agrega a este documento, en la sección de su etapa.
+
+## Desempeño de los entrenadores (US-028)
+
+- **Sin cumplimiento:** se descartó mostrar el cumplimiento (US-021) al administrador; mide cómo se hizo lo indicado, no la carga del entrenador.
+- **Activo:** el alumno finalizó un entrenamiento en los últimos 7 días (`INACTIVE_DAYS`). Inactivos = vinculados − activos. Es el estado de hoy, sin período.
+- **Programa vencido:** el programa activo del alumno tiene fecha de fin anterior a hoy. «Mis alumnos» del entrenador también lo marca.
+- **API (administrador):** `GET users/trainer-accounts` suma `activeStudents` y `expiredPrograms`; `GET users/trainer-accounts/:id` devuelve además `pendingRequests` y los alumnos vinculados. Solo consulta: no expone notas privadas.
+- **Interfaz:** cada fila de «Entrenadores» abre la ficha (`#trainers/<id>`), con tarjetas, los alumnos que necesitan atención y el resto plegado.
+
+## Actividad de los alumnos (US-029)
+
+- **Sin período:** muestra el estado de hoy. «Cuántos entrenaron en el período» ya lo da Asistencia («Alumnos distintos»).
+- **Criterios:** activo = entrenó en los últimos 7 días; inactivo = entrenó alguna vez pero no en los últimos 7 días; en riesgo de abandono = 14 días o más sin entrenar. Se excluyen las cuentas deshabilitadas.
+- **API (administrador):** `GET users/attendance/students`.
+- **Interfaz:** «Asistencia» pasa a «Reportes», con pestañas Asistencia (`#attendance`) y Alumnos (`#student-activity`).
+
+## Uso del equipamiento (US-030)
+
+- **Un uso = un ejercicio realizado** (al menos una serie hecha) de un entrenamiento finalizado. Dos ejercicios con barra en el mismo entrenamiento suman 2; las series no suman.
+- **Solo equipamiento que se compra:** se excluyen «Peso corporal», «Con lastre» y «Asistido».
+- **Horario:** la hora de la primera serie hecha del ejercicio (`workout_sets.recorded_at`); si no tiene, el inicio del entrenamiento. Por hora de 8 a 22, como la ocupación.
+- **API (administrador):** `GET users/attendance/equipment?from=&to=`, con el mismo período que Asistencia.
+- **Interfaz:** pestaña Equipamiento en Reportes (`#equipment-usage`): ranking con barras horizontales; al tocar un equipo se despliega su gráfico por hora. El selector de período y el gráfico por hora se comparten con Asistencia.
+- **Deuda técnica:** «Máquina» agrupa máquinas distintas (ver `pendientes.md`).

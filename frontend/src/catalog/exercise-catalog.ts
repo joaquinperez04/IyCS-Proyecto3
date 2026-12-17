@@ -1,3 +1,4 @@
+import { apiBaseUrl } from '../api.ts';
 import { isExercise, type Exercise } from '../plans/routine-exercises.ts';
 
 /** Información general del ejercicio que mantiene el administrador. */
@@ -68,7 +69,7 @@ async function request(path: string, method: 'POST' | 'PUT' | 'DELETE', signal: 
   let response: Response;
 
   try {
-    response = await fetch('http://127.0.0.1:3000/users/exercises' + path, {
+    response = await fetch(apiBaseUrl + '/users/exercises' + path, {
       method,
       credentials: 'include',
       signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),

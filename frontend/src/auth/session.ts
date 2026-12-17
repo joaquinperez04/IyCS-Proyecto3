@@ -1,3 +1,5 @@
+import { apiBaseUrl } from '../api.ts';
+
 export interface SessionUser {
   id: number;
   firstName: string;
@@ -8,7 +10,7 @@ export interface SessionUser {
 
 async function requestSession(method: 'GET' | 'POST' | 'DELETE', signal: AbortSignal, input?: { email: string; password: string }): Promise<Response> {
   try {
-    return await fetch('http://127.0.0.1:3000/users/session', {
+    return await fetch(apiBaseUrl + '/users/session', {
       method,
       credentials: 'include',
       ...(input ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: input.email, password: input.password }) } : {}),

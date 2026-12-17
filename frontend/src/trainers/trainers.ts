@@ -1,3 +1,5 @@
+import { apiBaseUrl } from '../api.ts';
+
 export interface TrainerSummary {
   id: number;
   firstName: string;
@@ -19,7 +21,7 @@ export function isTrainerSummary(value: unknown): value is TrainerSummary {
 export async function getTrainers(signal: AbortSignal): Promise<TrainerSummary[]> {
   let response: Response;
   try {
-    response = await fetch('http://127.0.0.1:3000/users/trainers', {
+    response = await fetch(apiBaseUrl + '/users/trainers', {
       credentials: 'include',
       signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
     });

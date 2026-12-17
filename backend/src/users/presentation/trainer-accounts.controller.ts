@@ -18,6 +18,17 @@ export class TrainerAccountsController {
     catch { throw new InternalServerErrorException('No se pudo consultar el listado de entrenadores. Intentá nuevamente.'); }
   }
 
+  @Get(':id')
+  @RequireRole('admin')
+  async detail(@Param('id') rawId: string) {
+    const id = parseRouteId(rawId);
+    try { return await this.accounts.detail(id); }
+    catch (error: unknown) {
+      if (error instanceof TrainerAccountNotFoundError) throw new NotFoundException(error.message);
+      throw new InternalServerErrorException('No se pudo consultar el entrenador. Intentá nuevamente.');
+    }
+  }
+
   // Se usa POST y no DELETE porque la cuenta no se elimina: se deshabilita y se conservan sus datos.
   @Post(':id/disable')
   @HttpCode(200)

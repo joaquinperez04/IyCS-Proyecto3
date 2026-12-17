@@ -10,6 +10,7 @@ test('estado del alumno en «Mis alumnos»', () => {
   assert.equal(studentStatus({ activeProgramEnd: '2026-12-22', lastWorkoutDate: '2026-12-15' }, '2026-12-16').workout, 'Entrenó ayer');
   assert.equal(studentStatus({ activeProgramEnd: '2026-12-22', lastWorkoutDate: '2026-12-09' }, '2026-12-16').attention, true);
   assert.deepEqual(studentStatus({ activeProgramEnd: null, lastWorkoutDate: null }, '2026-12-16'), { program: 'Sin programa activo', workout: 'Todavía no entrenó', attention: true });
+  assert.deepEqual(studentStatus({ activeProgramEnd: '2026-12-15', lastWorkoutDate: '2026-12-16' }, '2026-12-16'), { program: 'Programa vencido el 15/12/2026', workout: 'Entrenó hoy', attention: true });
 });
 
 test('consulta alumnos con la sesión sin enviar una identidad de entrenador elegida en la pantalla', async (t) => {

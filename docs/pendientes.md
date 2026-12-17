@@ -22,7 +22,8 @@ Lista de trabajo pendiente. Cada punto se borra al resolverlo; si al resolverlo 
 
 ### Backend
 
-- **Inicio y fin de los entrenamientos en las métricas del administrador:** cada entrenamiento ya guarda `started_at` y `ended_at`, pero las métricas de asistencia (US-022) solo usan el primer inicio del día. Falta definir qué quiere ver el administrador (por ejemplo, permanencia en el gimnasio u ocupación por franja horaria).
+- ✅ **Inicio y fin de los entrenamientos en las métricas del administrador:** resuelto con la ocupación y la duración promedio (US-027).
+- **Deuda técnica — «Máquina» genérico (US-030):** el catálogo agrupa 81 ejercicios de máquinas distintas bajo el equipamiento «Máquina», así que el reporte de uso del equipamiento no dice qué máquina se usa. Para eso el catálogo tendría que guardar el nombre de cada máquina.
 
 ## Decisiones abiertas
 

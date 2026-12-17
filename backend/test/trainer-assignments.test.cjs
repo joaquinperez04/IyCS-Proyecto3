@@ -18,7 +18,7 @@ test('US-020: la baja informa vinculaciones finalizadas y distingue inexistente 
   const now = new Date('2026-12-14T12:00:00Z'), calls = [];
   const accounts = new TrainerAccounts({
     disableTrainer: async (id, date) => { calls.push([id, date]); return id === 1 ? { status: 'disabled', endedAssignments: 2 } : id === 2 ? { status: 'already-disabled' } : { status: 'not-found' }; },
-  }, () => now);
+  }, {}, { now: () => now, today: () => '2026-12-14' });
   assert.deepEqual(await accounts.disable(1), { endedAssignments: 2 });
   await assert.rejects(accounts.disable(2), TrainerAlreadyDisabledError);
   await assert.rejects(accounts.disable(3), TrainerAccountNotFoundError);
@@ -34,7 +34,7 @@ test('US-019 y US-020: las rutas exigen el rol correcto y una cuenta dada de baj
   const { Reflector } = await import('@nestjs/core');
   assert.equal(Reflect.getMetadata(RequireRole.KEY, TrainerAssignmentsController.prototype.endOwn), 'student');
   assert.equal(Reflect.getMetadata(RequireRole.KEY, TrainerAssignmentsController.prototype.endWithStudent), 'trainer');
-  for (const handler of ['list', 'disable']) assert.equal(Reflect.getMetadata(RequireRole.KEY, TrainerAccountsController.prototype[handler]), 'admin');
+  for (const handler of ['list', 'detail', 'disable']) assert.equal(Reflect.getMetadata(RequireRole.KEY, TrainerAccountsController.prototype[handler]), 'admin');
 
   const disabled = { id: 5, firstName: 'A', lastName: 'B', email: 'a@example.test', passwordHash: 'x', role: 'trainer', disabledAt: new Date() };
   await assert.rejects(new SignIn({ findByEmail: async () => disabled }, async () => true).execute('a@example.test', 'clave'), AccountDisabledError);
@@ -118,7 +118,16 @@ test('US-019 y US-020: HTTP y MySQL finalizan vínculos y dan de baja conservand
   let response = await call('trainer-accounts', 'GET', adminCookie);
   assert.equal(response.status, 200);
   const listed = (await response.json()).find(account => account.id === trainer.id);
-  assert.deepEqual(listed, { id: trainer.id, firstName: 'Prueba', lastName: 'Vinculo', email: trainer.email, availability: 'Mañanas', disabled: false, studentCount: 1 });
+  assert.deepEqual(listed, { id: trainer.id, firstName: 'Prueba', lastName: 'Vinculo', email: trainer.email, availability: 'Mañanas', disabled: false, studentCount: 1, activeStudents: 0, expiredPrograms: 0 });
+
+  // US-028: detalle del entrenador con sus alumnos y solicitudes pendientes.
+  for (const cookie of [studentCookie, trainerCookie]) assert.equal((await call(`trainer-accounts/${trainer.id}`, 'GET', cookie)).status, 403);
+  assert.equal((await call(`trainer-accounts/${student.id}`, 'GET', adminCookie)).status, 404);
+  response = await call(`trainer-accounts/${trainer.id}`, 'GET', adminCookie);
+  assert.equal(response.status, 200);
+  const detail = await response.json();
+  assert.deepEqual({ ...detail, students: undefined }, { ...listed, pendingRequests: 1, students: undefined });
+  assert.deepEqual(detail.students.map(item => [item.id, item.lastWorkoutDate]), [[student.id, null]]);
 
   // US-020: baja del entrenador.
   for (const cookie of [studentCookie, trainerCookie]) assert.equal((await call(`trainer-accounts/${trainer.id}/disable`, 'POST', cookie)).status, 403);

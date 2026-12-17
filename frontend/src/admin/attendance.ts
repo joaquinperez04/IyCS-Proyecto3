@@ -1,10 +1,15 @@
+import { apiBaseUrl } from '../api.ts';
 import { isRecordWithKeys } from '../validation.ts';
 
-/** US-022: reporte de asistencia de alumnos para el administrador. */
+/** US-022 y US-027: reporte de asistencia y ocupación de alumnos para el administrador. */
 export interface AttendancePeriod { from: string; to: string }
 export interface AttendanceSlot { from: number; to: number }
 export interface WeekAttendance { from: string; to: string; attendances: number; students: number }
-export interface WeekdayAttendance { weekday: number; attendances: number; slots: number[] }
+/**
+ * `slots`: llegadas por franja (US-022). `occupancy`: promedio de alumnos entrenando por franja, y `hourly` lo
+ * mismo por hora desde la apertura (US-027).
+ */
+export interface WeekdayAttendance { weekday: number; attendances: number; slots: number[]; occupancy: number[]; hourly: number[] }
 
 export interface AttendanceReport {
   period: AttendancePeriod;
@@ -13,7 +18,10 @@ export interface AttendanceReport {
   slots: AttendanceSlot[];
   weeks: WeekAttendance[];
   weekdays: WeekdayAttendance[];
+  averageMinutes: number | null;
 }
+
+export type HeatMode = 'slots' | 'occupancy';
 
 export type AttendanceFieldErrors = Partial<Record<'from' | 'to', string>>;
 
@@ -34,6 +42,7 @@ export const WEEKDAY_NAMES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Vierne
 const isDate = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
   new Date(value + 'T00:00:00.000Z').toISOString().slice(0, 10) === value;
 const isTotal = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+const isAverage = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 const isHour = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 24;
 
 function isPeriod(value: unknown): value is AttendancePeriod {
@@ -46,15 +55,18 @@ function isWeek(value: unknown): value is WeekAttendance {
 }
 
 export function isAttendanceReport(value: unknown): value is AttendanceReport {
-  if (!isRecordWithKeys(value, ['period', 'attendances', 'students', 'slots', 'weeks', 'weekdays']) || !isPeriod(value.period) ||
-    !isTotal(value.attendances) || !isTotal(value.students) || value.students > value.attendances) return false;
+  if (!isRecordWithKeys(value, ['period', 'attendances', 'students', 'slots', 'weeks', 'weekdays', 'averageMinutes']) || !isPeriod(value.period) ||
+    !isTotal(value.attendances) || !isTotal(value.students) || value.students > value.attendances ||
+    (value.averageMinutes !== null && !isTotal(value.averageMinutes))) return false;
   const { slots, weeks, weekdays } = value;
   if (!Array.isArray(slots) || slots.length === 0 ||
     !slots.every(slot => isRecordWithKeys(slot, ['from', 'to']) && isHour(slot.from) && isHour(slot.to) && slot.from < slot.to)) return false;
   if (!Array.isArray(weeks) || weeks.length === 0 || !weeks.every(isWeek) ||
     weeks.reduce((sum, week) => sum + week.attendances, 0) !== value.attendances) return false;
   return Array.isArray(weekdays) && weekdays.length === 7 && weekdays.every((day, index) =>
-    isRecordWithKeys(day, ['weekday', 'attendances', 'slots']) && day.weekday === index + 1 && isTotal(day.attendances) &&
+    isRecordWithKeys(day, ['weekday', 'attendances', 'slots', 'occupancy', 'hourly']) && day.weekday === index + 1 && isTotal(day.attendances) &&
+    Array.isArray(day.occupancy) && day.occupancy.length === slots.length && day.occupancy.every(isAverage) &&
+    Array.isArray(day.hourly) && day.hourly.length === slots[slots.length - 1].to - slots[0].from && day.hourly.every(isAverage) &&
     Array.isArray(day.slots) && day.slots.length === slots.length && day.slots.every(isTotal) &&
     day.slots.reduce((sum: number, count: number) => sum + count, 0) === day.attendances);
 }
@@ -80,7 +92,14 @@ export function getAttendanceFieldErrors(period: AttendancePeriod): AttendanceFi
 }
 
 /** Sin período, el servidor usa los últimos 28 días hasta hoy. */
-export async function getAttendanceReport(period: AttendancePeriod | null, signal: AbortSignal): Promise<AttendanceReport> {
+export function getAttendanceReport(period: AttendancePeriod | null, signal: AbortSignal): Promise<AttendanceReport> {
+  return getPeriodReport('', isAttendanceReport, 'la asistencia', period, signal);
+}
+
+/** Reportes del administrador con período (`users/attendance` + `path`): misma validación y mismos errores. */
+export async function getPeriodReport<T extends { period: AttendancePeriod }>(
+  path: string, isValid: (value: unknown) => value is T, subject: string, period: AttendancePeriod | null, signal: AbortSignal,
+): Promise<T> {
   if (period && Object.keys(getAttendanceFieldErrors(period)).length) {
     throw new AttendanceError('Revisá el período del reporte.', 400, getAttendanceFieldErrors(period));
   }
@@ -88,13 +107,13 @@ export async function getAttendanceReport(period: AttendancePeriod | null, signa
   let response: Response;
 
   try {
-    response = await fetch('http://127.0.0.1:3000/users/attendance' + query, {
+    response = await fetch(apiBaseUrl + '/users/attendance' + path + query, {
       method: 'GET',
       credentials: 'include',
       signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
     });
   } catch {
-    throw new AttendanceError('No se pudo consultar la asistencia. Revisá la conexión.');
+    throw new AttendanceError(`No se pudo consultar ${subject}. Revisá la conexión.`);
   }
 
   if (!response.ok) {
@@ -111,13 +130,13 @@ export async function getAttendanceReport(period: AttendancePeriod | null, signa
     throw new AttendanceError(
       response.status === 400 ? 'Revisá el período del reporte.' :
         response.status === 401 ? 'Tu sesión venció. Volvé a iniciar sesión.' :
-          response.status === 403 ? 'No tenés permiso para ver la asistencia.' : 'No se pudo consultar la asistencia. Intentá nuevamente.',
+          response.status === 403 ? `No tenés permiso para ver ${subject}.` : `No se pudo consultar ${subject}. Intentá nuevamente.`,
       response.status, fieldErrors,
     );
   }
 
   const value: unknown = await response.json().catch(() => invalid());
-  if (!isAttendanceReport(value) || (period && (value.period.from !== period.from || value.period.to !== period.to))) invalid();
+  if (!isValid(value) || (period && (value.period.from !== period.from || value.period.to !== period.to))) invalid();
   return value;
 }
 
@@ -135,15 +154,21 @@ export function intensity(value: number, max: number): number {
   return max <= 0 ? 0 : Math.round(value / max * 100) / 100;
 }
 
-/** Franja y día con más asistencias; null si el período está vacío. Ante empate, el primero. */
-export function busiestSlot(report: AttendanceReport): { weekday: number; slot: number; attendances: number } | null {
-  let best: { weekday: number; slot: number; attendances: number } | null = null;
-  for (const day of report.weekdays) {
-    day.slots.forEach((attendances, slot) => {
-      if (attendances > 0 && (!best || attendances > best.attendances)) best = { weekday: day.weekday, slot, attendances };
+/** Día (1 = lunes) y hora (índice desde la apertura) con el valor más alto; null si todo es 0. Ante empate, el primero. */
+export function peakHour(days: number[][]): { weekday: number; hour: number; value: number } | null {
+  let best: { weekday: number; hour: number; value: number } | null = null;
+  days.forEach((hours, index) => {
+    hours.forEach((value, hour) => {
+      if (value > 0 && (!best || value > best.value)) best = { weekday: index + 1, hour, value };
     });
-  }
+  });
   return best;
+}
+
+/** 75 → «1 h 15 min». */
+export function formatMinutes(minutes: number): string {
+  const hours = Math.floor(minutes / 60), rest = minutes % 60;
+  return hours ? `${hours} h${rest ? ` ${rest} min` : ''}` : `${rest} min`;
 }
 
 export function shiftDays(value: string, days: number): string {

@@ -6,6 +6,7 @@ import {
 } from '../domain/workout.js';
 import type { ProgressSet } from '../domain/workout-progress.js';
 import type { ComplianceSet } from '../domain/workout-compliance.js';
+import type { StudentActivityRow } from '../domain/student-activity.js';
 import { WorkoutRepository, type WorkoutStartTransaction, type WorkoutsToday, type WorkoutTransaction } from '../domain/workout.repository.js';
 
 const decimal = (value: string | number | null) => value === null ? null : Number(value);
@@ -279,6 +280,46 @@ export class TypeOrmWorkoutRepository extends WorkoutRepository {
       ORDER BY w.workout_date, w.student_id
     `, [from, to]);
     return rows.map((row) => ({ studentId: row.studentId as number, date: row.date as string, firstStartedAt: row.firstStartedAt as Date }));
+  }
+
+  async studentActivity(): Promise<StudentActivityRow[]> {
+    const rows: Row[] = await this.db.query(`
+      SELECT u.id, u.first_name AS firstName, u.last_name AS lastName,
+             CONCAT(t.first_name, ' ', t.last_name) AS trainerName,
+             (SELECT MAX(w.workout_date) FROM workouts w WHERE w.student_id = u.id AND w.status = 'completed') AS lastWorkoutDate
+      FROM users u
+      LEFT JOIN trainer_assignments a ON a.student_id = u.id
+      LEFT JOIN users t ON t.id = a.trainer_id
+      WHERE u.role = 'student' AND u.disabled_at IS NULL
+    `);
+    return rows.map((row) => ({
+      id: row.id as number, firstName: row.firstName as string, lastName: row.lastName as string,
+      trainerName: (row.trainerName as string | null) ?? null, lastWorkoutDate: (row.lastWorkoutDate as string | null) ?? null,
+    }));
+  }
+
+  async equipmentUses(from: string, to: string): Promise<{ equipment: string; date: string; usedAt: Date }[]> {
+    // Una fila por ejercicio con al menos una serie hecha; series viejas sin hora toman el inicio del entrenamiento.
+    const rows: Row[] = await this.db.query(`
+      SELECT x.equipment, w.workout_date AS date, COALESCE(MIN(s.recorded_at), w.started_at) AS usedAt
+      FROM workouts w
+      JOIN users u ON u.id = w.student_id AND u.role = 'student'
+      JOIN workout_exercises e ON e.workout_id = w.id
+      JOIN workout_sets s ON s.workout_exercise_id = e.id AND s.status = 'done'
+      JOIN exercises x ON x.id = e.exercise_id
+      WHERE w.status = 'completed' AND w.workout_date BETWEEN ? AND ?
+      GROUP BY e.id, x.equipment, w.workout_date, w.started_at
+    `, [from, to]);
+    return rows.map((row) => ({ equipment: row.equipment as string, date: row.date as string, usedAt: row.usedAt as Date }));
+  }
+
+  async completedVisits(from: string, to: string): Promise<{ studentId: number; date: string; startedAt: Date; endedAt: Date }[]> {
+    const rows: Row[] = await this.db.query(`
+      SELECT w.student_id AS studentId, w.workout_date AS date, w.started_at AS startedAt, w.ended_at AS endedAt
+      FROM workouts w JOIN users u ON u.id = w.student_id AND u.role = 'student'
+      WHERE w.status = 'completed' AND w.ended_at IS NOT NULL AND w.workout_date BETWEEN ? AND ?
+    `, [from, to]);
+    return rows.map((row) => ({ studentId: row.studentId as number, date: row.date as string, startedAt: row.startedAt as Date, endedAt: row.endedAt as Date }));
   }
 
   private async complete(manager: EntityManager, workoutId: number, endedAt: Date): Promise<void> {
